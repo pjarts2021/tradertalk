@@ -1265,7 +1265,7 @@ let LG={tipo:WANT_TEACHER?"professor":"aluno",modo:"entrar",busy:false};
 const fmtD=d=>d?new Date(d).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"—";
 const sheet=html=>{document.getElementById("ov").innerHTML=`<div class="sheet" onclick="if(event.target===this)closeSheet()"><div class="box" style="max-height:90vh;overflow:auto">${html}</div></div>`};
 const closeSheet=()=>{document.getElementById("ov").innerHTML=""};
-const errMsg=e=>{const m=String(e?.message||e||"");if(/Invalid login/i.test(m))return"E-mail ou senha errados.";if(/already registered|already exists/i.test(m))return"Este e-mail já tem conta. Use Entrar.";if(/Password should be/i.test(m))return"A senha precisa ter pelo menos 6 caracteres.";if(/valid email|invalid format/i.test(m))return"Confira o e-mail.";if(/Failed to fetch|NetworkError/i.test(m))return"Sem conexão com a internet.";return m||"Algo deu errado. Tente de novo."};
+const errMsg=e=>{const m=String(e?.message||e||"");if(/Invalid login/i.test(m))return"E-mail ou senha errados.";if(/not confirmed/i.test(m))return"Sua conta ainda não foi liberada. Avise o professor ou tente de novo em alguns minutos.";if(/rate limit|too many/i.test(m))return"Muitas tentativas seguidas. Espere um pouco e tente de novo.";if(/already registered|already exists/i.test(m))return"Este e-mail já tem conta. Use Entrar.";if(/Password should be/i.test(m))return"A senha precisa ter pelo menos 6 caracteres.";if(/valid email|invalid format/i.test(m))return"Confira o e-mail.";if(/Failed to fetch|NetworkError/i.test(m))return"Sem conexão com a internet.";return m||"Algo deu errado. Tente de novo."};
 
 /* ---------- tela de entrada: dois tipos de login ---------- */
 function loginScreen(){
