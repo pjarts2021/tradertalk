@@ -36,7 +36,8 @@
 .brand .wm span{display:block;font-size:9.5px;font-weight:700;letter-spacing:1.6px;color:var(--sub);margin-top:3px}
 /* tela de acesso */
 .welcome{position:fixed;inset:0;z-index:70;background:radial-gradient(120% 70% at 50% 0%,color-mix(in srgb,var(--brand1) 28%,var(--bg)),var(--bg) 62%);display:flex;flex-direction:column;padding:calc(30px + env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));overflow-y:auto}
-.welcome .mid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;max-width:420px;margin:0 auto;width:100%}
+.welcome{justify-content:center}
+.welcome .mid{flex:0 0 auto;margin-bottom:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;max-width:420px;margin:0 auto;width:100%}
 .welcome h1{font-size:34px;font-weight:800;letter-spacing:-.5px;margin:20px 0 6px;line-height:1.1}
 .welcome h1 em{font-style:normal;background:linear-gradient(90deg,var(--green),var(--blue));-webkit-background-clip:text;background-clip:text;color:transparent}
 .welcome p{color:var(--sub);margin:0 0 22px;font-size:16px;text-wrap:balance}
@@ -314,6 +315,7 @@ textarea.free{width:100%;min-height:140px;border:2px solid var(--gray5);border-r
 </style>
 </head>
 <body>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <div id="app"></div>
 <div id="ov"></div>
 <script>
@@ -440,7 +442,7 @@ const ALL=UNITS.filter(u=>!u.challenge).flatMap(u=>u.items.map(i=>({...i,unit:u.
 const KEY="tradetalk_v1";
 let S={name:"",xp:0,done:{},streak:0,last:"",daily:{}};
 try{Object.assign(S,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){};if(window.onSaved)window.onSaved()};
 const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
 function streakNow(){if(!S.last)return 0;const diff=Math.round((new Date(today())-new Date(S.last))/864e5);return diff<=1?S.streak:0}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -609,7 +611,9 @@ const spkBtn=t=>`<button class="spk" aria-label="Ouvir" onclick="event.stopPropa
 
 /* ================= TELAS ================= */
 /* dois links: alunos em "/" e professor em "/professor" (com PIN neste aparelho) */
-const TEACHER=/\/professor(\/|\.html)?$/i.test(location.pathname);
+/* quem é professor vem da conta (Supabase); o link /professor só abre a tela de entrada já na aba Professor */
+const WANT_TEACHER=/\/professor(\/|\.html)?$/i.test(location.pathname);
+let TEACHER=false;
 const STUDENT_URL=location.origin+location.pathname.replace(/professor(\/|\/index\.html|\.html)?$/i,"").replace(/index\.html$/i,"");
 let tab=TEACHER?"prof":"path";
 /* faixa de cima: termos da Lógica do Preço (do Resumo de estudos) — verde = a favor da entrada, vermelho = cuidado/sem entrada */
@@ -618,44 +622,26 @@ function topBar(){
  const t=TICK.map(([a,b,c])=>`<span><b>${a}</b><span class="${c}">${c==="up"?"▲":"▼"} ${b}</span></span>`).join("");
  return `<div class="top"><div class="in"><div style="display:flex;align-items:center;gap:10px">${brand(32)}${TEACHER?`<span style="background:var(--purple);color:#fff;font-size:11px;font-weight:800;letter-spacing:1px;padding:4px 8px;border-radius:8px">PROFESSOR</span>`:""}</div><div style="display:flex;gap:12px;align-items:center"><div class="chip fire num">🔥 ${streakNow()}</div><div class="chip xp num">⚡ ${S.xp}</div><button class="spk" style="width:34px;height:34px" onclick="toggleTheme()" aria-label="${isDark()?"Mudar para o tema claro":"Mudar para o tema escuro"}" title="${isDark()?"Tema claro":"Tema escuro"}">${ico(isDark()?"sun":"moon")}</button></div></div><div class="ticker" aria-hidden="true"><div class="run">${t}${t}</div></div></div>`}
 /* abas: no celular 5 na barra (o resto em "Mais"); no computador todas na lateral */
-const TABS=TEACHER
- ?[["prof","Professor",()=>ico("board"),"both"],["live","Ao vivo",()=>ico("live"),"both"],["path","Aprender",()=>ico("candles"),"both"],["fc","Flashcards",()=>ico("cards"),"both"],["trader","Trader",()=>ico("target"),"dk"],["gram","Gramática",()=>ico("book"),"dk"],["words","Frases",()=>ico("chat"),"dk"],["me","Perfil",()=>ico("user"),"dk"],["more","Mais",()=>ico("more"),"mb"]]
- :[["path","Aprender",()=>ico("candles"),"both"],["fc","Flashcards",()=>ico("cards"),"both"],["trader","Trader",()=>ico("target"),"both"],["live","Ao vivo",()=>ico("live"),"both"],["gram","Gramática",()=>ico("book"),"dk"],["words","Frases",()=>ico("chat"),"dk"],["me","Perfil",()=>ico("user"),"dk"],["more","Mais",()=>ico("more"),"mb"]];
-const MORE=TEACHER?["trader","gram","words","me"]:["gram","words","me"];
+/* abas por tipo de conta (definidas em setRole depois do login) */
+let TABS=[],MORE=[];
+const T=(k,l,ic,w)=>[k,l,()=>ico(ic),w];
+function setRole(){
+ TEACHER=PROFILE?.role==="professor";
+ TABS=TEACHER
+  ?[T("turma","Turma","user","both"),T("conteudo","Conteúdo","present","both"),T("provas","Provas","list","both"),T("live","Ao vivo","live","both"),T("prof","Lousa","board","dk"),T("path","Aprender","candles","dk"),T("fc","Flashcards","cards","dk"),T("trader","Trader","target","dk"),T("gram","Gramática","book","dk"),T("words","Frases","chat","dk"),T("me","Perfil","user","dk"),T("more","Mais","more","mb")]
+  :[T("path","Aprender","candles","both"),T("aulas","Aulas","present","both"),T("fc","Flashcards","cards","both"),T("provas","Provas","list","both"),T("live","Ao vivo","live","dk"),T("trader","Trader","target","dk"),T("gram","Gramática","book","dk"),T("words","Frases","chat","dk"),T("me","Perfil","user","dk"),T("more","Mais","more","mb")];
+ MORE=TEACHER?["prof","path","fc","trader","gram","words","me"]:["live","trader","gram","words","me"];
+ if(!TABS.some(t=>t[0]===tab)&&!MORE.includes(tab))tab=TEACHER?"turma":"path";
+}
 function tabsBar(){return `<nav class="tabs"><div class="in">${TABS.map(([k,l,ic,w])=>`<button class="${(tab===k||(k==="more"&&MORE.includes(tab)))?"on":""} ${w==="dk"?"dkonly":w==="mb"?"mbonly":""}" onclick="go2('${k}')">${ic()}${l}</button>`).join("")}</div></nav>`}
 function go2(k){if(tab==="prof")leaveProf();tab=k;render();scrollTo(0,0)}
 function viewMore(){
- return `<h1 class="large">Mais</h1><p class="lead">Outras áreas do app.</p><div class="group">${[["trader","Trader","Lógica do Preço, resumo e gestão","#16A34A","🎯"],["gram","Gramática","Regras da aula em tabelas","#2F7BFF","📐"],["words","Frases","Todas as frases com áudio","#16A34A","📖"],["me","Perfil","Nome, progresso e estatísticas","#F08A00","👤"]].filter(r=>MORE.includes(r[0])).map(r=>`<button class="row" onclick="go2('${r[0]}')"><div class="icon" style="background:${r[3]}">${r[4]}</div><div class="t">${r[1]}<div>${r[2]}</div></div><span style="color:var(--gray3)">›</span></button>`).join("")}</div>`;
-}
-/* PIN da área do professor: proteção simples neste aparelho, até entrar o login do Supabase */
-async function sha(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("tradetalk:"+s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
-let PINOK=false;try{PINOK=sessionStorage.getItem("tt_pin_ok")==="1"}catch(e){}
-function pinGate(){
- const first=!S.pinHash;
- document.getElementById("ov").innerHTML=`<div class="welcome"><div class="mid">${logo(80)}
- <div style="font-size:12px;font-weight:800;letter-spacing:2.4px;color:var(--sub);margin-top:14px">TRADETALK · ÁREA DO PROFESSOR</div>
- <h1 style="font-size:30px">${first?"Crie o seu PIN":"Digite o seu PIN"}</h1>
- <p>${first?"O PIN protege a área do professor neste aparelho. Use de 4 a 8 números.":"Esta área é só do professor."}</p></div>
- <form onsubmit="event.preventDefault();pinTry()"><label for="pin" style="font-size:13px;color:var(--sub);font-weight:600">PIN</label>
- <input class="field" id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="••••" style="font-family:var(--mono);letter-spacing:6px;text-align:center;font-size:24px">
- ${first?`<input class="field" id="pin2" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="repita o PIN" style="font-family:var(--mono);letter-spacing:6px;text-align:center;font-size:24px;margin-top:-6px">`:""}
- <div id="pinerr" style="color:var(--red);font-size:14px;min-height:20px;margin:-8px 0 8px"></div>
- <button class="cta" type="submit">${first?"Criar PIN e entrar":"Entrar"}</button>
- <a class="ghost" style="display:block;text-align:center;text-decoration:none" href="${STUDENT_URL}">Ir para o app dos alunos</a></form></div>`;
- setTimeout(()=>document.getElementById("pin")?.focus(),100);
-}
-async function pinTry(){
- const v=document.getElementById("pin").value.trim(),er=document.getElementById("pinerr");
- if(!/^\d{4,8}$/.test(v)){er.textContent="O PIN precisa ter de 4 a 8 números.";return}
- if(!S.pinHash){const v2=document.getElementById("pin2").value.trim();if(v!==v2){er.textContent="Os dois PINs não são iguais.";return}S.pinHash=await sha(v);save()}
- else if(await sha(v)!==S.pinHash){er.textContent="PIN errado. Tente de novo.";document.getElementById("pin").value="";return}
- PINOK=true;try{sessionStorage.setItem("tt_pin_ok","1")}catch(e){}
- document.getElementById("ov").innerHTML="";render();
+ return `<h1 class="large">Mais</h1><p class="lead">Outras áreas do app.</p><div class="group">${[["prof","Lousa e anotações","Lousa, anotações, lições por link e apresentar","#7C3AED","🧑‍🏫"],["path","Aprender","As lições como o aluno vê","#16A34A","📈"],["fc","Flashcards","Mais de 4.700 cartões","#2F7BFF","🃏"],["live","Ao vivo","Aula pelo Google Meet","#0F766E","🎥"],["trader","Trader","Lógica do Preço, resumo e gestão","#16A34A","🎯"],["gram","Gramática","Regras da aula e pronúncia","#2F7BFF","📐"],["words","Frases","Todas as frases com áudio","#16A34A","📖"],["me","Perfil","Conta, progresso e aparência","#F08A00","👤"]].filter(r=>MORE.includes(r[0])).map(r=>`<button class="row" onclick="go2('${r[0]}')"><div class="icon" style="background:${r[3]}">${r[4]}</div><div class="t">${r[1]}<div>${r[2]}</div></div><span style="color:var(--gray3)">›</span></button>`).join("")}</div>`;
 }
 function render(){
- if(TEACHER&&!PINOK){if(!document.getElementById("pin"))pinGate();return}
+ if(!SESSION){loginScreen();return}
  if(!S.name){askName();}
- const v={path:viewPath,words:viewWords,me:viewMe,gram:viewGram,trader:viewTrader,live:viewLive,fc:viewFC,prof:viewProf,more:viewMore}[tab]();
+ const v={path:viewPath,words:viewWords,me:viewMe,gram:viewGram,trader:viewTrader,live:viewLive,fc:viewFC,prof:viewProf,more:viewMore,turma:viewTurma,conteudo:viewConteudo,provas:viewProvas,aulas:viewAulas}[tab]();
  document.getElementById("app").innerHTML=topBar()+`<main class="wrap">${v}</main>`+tabsBar();
 }
 function viewPath(){
@@ -753,7 +739,9 @@ function viewLive(){
  <button class="cta" style="background:#ffffff26;color:#fff;box-shadow:none;width:auto;padding:12px 18px" onclick="copyInvite()">🔗 Copiar convite</button></div></div>
  ${TEACHER?`<div class="calc"><div class="secth" style="margin:0">🧑‍🏫 Para o professor</div>
  <p style="color:var(--sub);font-size:14px;margin:4px 0 12px">Crie a reunião, copie o link dela, cole no campo acima e toque em Copiar convite para mandar para a turma.</p>
- <a class="cta blue" style="display:inline-block;width:auto;padding:12px 18px;text-decoration:none" href="https://meet.google.com/new" target="_blank" rel="noopener">➕ Criar reunião no Google Meet</a></div>`:""}
+ <a class="cta blue" style="display:inline-block;width:auto;padding:12px 18px;text-decoration:none" href="https://meet.google.com/new" target="_blank" rel="noopener">➕ Criar reunião no Google Meet</a>
+ <button class="cta" style="width:auto;padding:12px 18px;margin-left:8px" onclick="publishMeeting()">📢 Publicar para a turma</button>
+ <p style="color:var(--sub);font-size:13px;margin:10px 0 0">Publicar faz o botão Entrar na aula aparecer para todos os alunos, sem precisar mandar convite.</p></div>`:""}
  <div class="secth">📋 Como funciona</div>
  <div class="group">${[
   ["Professor","Cria a reunião no Google Meet, cola o link aqui e manda o convite para a turma."],
@@ -1066,6 +1054,9 @@ function viewMe(){
  </div>
  <div class="ghead">Lições</div>
  <div class="group">${UNITS.map((u,i)=>`<button class="row" onclick="startUnit(${i})"><div class="icon" style="background:${u.c}">${u.em}</div><div class="t">${esc(u.pt)}<div>${S.done[u.id]?"Concluída · "+S.done[u.id]+"% de acerto":unitOpen(i)?"Disponível":"Bloqueada"}</div></div><span style="color:var(--gray3)">›</span></button>`).join("")}</div>
+ <div class="ghead">Conta</div>
+ <div class="group"><div class="row"><div class="icon" style="background:${TEACHER?"var(--purple)":"var(--blue)"}">${TEACHER?"🧑‍🏫":"👤"}</div><div class="t">${esc(SESSION?.user?.email||"")}<div>${TEACHER?"Professor":"Aluno"} · progresso salvo na conta</div></div></div>
+ <button class="row" style="color:var(--red);justify-content:center" onclick="logout()">Sair da conta</button></div>
  <div class="ghead">Som</div>
  <div class="seg" style="margin-bottom:22px"><button class="${S.sound!==false?"on":""}" onclick="S.sound=true;save();sfx('win');render()">${ico("speaker")} Som de win/loss ligado</button><button class="${S.sound===false?"on":""}" onclick="S.sound=false;save();render()">Desligado</button></div>
  <div class="ghead">Aparência</div>
@@ -1255,7 +1246,428 @@ function failL(){
  <div class="lfoot"><div class="in"><button class="cta" onclick="startUnit(${L.i})">Tentar de novo</button><button class="ghost" onclick="const u='${L.u.id}';closeL();tab='words';wordFilter=u;render()">Revisar as frases</button></div></div></div>`;
 }
 function toast(t){const d=document.createElement("div");d.textContent=t;Object.assign(d.style,{position:"fixed",left:"50%",bottom:"calc(100px + env(safe-area-inset-bottom))",transform:"translateX(-50%)",background:"rgba(0,0,0,.82)",color:"#fff",padding:"10px 16px",borderRadius:"14px",fontSize:"15px",zIndex:99,maxWidth:"90vw",textAlign:"center"});document.body.appendChild(d);setTimeout(()=>d.remove(),2200)}
-importFromHash();render();
+/* ================= CONTAS (Supabase): aluno e professor ================= */
+const SB_URL="https://qpyukijfhhjsvenvndtu.supabase.co";
+const SB_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFweXVraWpmaGhqc3ZlbnZuZHR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3ODY4NTQsImV4cCI6MjExMTM2Mjg1NH0.5VDrrfTBCcNdE9ya5AqTR3F4gz7maGmeCZaaH0TZWOY"; /* chave pública (anon): feita para ficar no site */
+const sb=window.supabase?window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:"tradetalk_auth"}}):null;
+let SESSION=null,PROFILE=null;
+const BUCKET="materiais",MAX_FILE=5*1024*1024,MAX_SHORT=30;
+let LG={tipo:WANT_TEACHER?"professor":"aluno",modo:"entrar",busy:false};
+const fmtD=d=>d?new Date(d).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"—";
+const sheet=html=>{document.getElementById("ov").innerHTML=`<div class="sheet" onclick="if(event.target===this)closeSheet()"><div class="box" style="max-height:90vh;overflow:auto">${html}</div></div>`};
+const closeSheet=()=>{document.getElementById("ov").innerHTML=""};
+const errMsg=e=>{const m=String(e?.message||e||"");if(/Invalid login/i.test(m))return"E-mail ou senha errados.";if(/already registered|already exists/i.test(m))return"Este e-mail já tem conta. Use Entrar.";if(/Password should be/i.test(m))return"A senha precisa ter pelo menos 6 caracteres.";if(/valid email|invalid format/i.test(m))return"Confira o e-mail.";if(/Failed to fetch|NetworkError/i.test(m))return"Sem conexão com a internet.";return m||"Algo deu errado. Tente de novo."};
+
+/* ---------- tela de entrada: dois tipos de login ---------- */
+function loginScreen(){
+ if(document.getElementById("lg-form"))return;
+ const prof=LG.tipo==="professor",criar=LG.modo==="criar";
+ document.getElementById("app").innerHTML="";
+ document.getElementById("ov").innerHTML=`<div class="welcome"><div class="mid">${logo(84)}
+ <div style="font-size:12px;font-weight:800;letter-spacing:2.4px;color:var(--sub);margin-top:14px">TRADETALK · ENGLISH · TRADER</div>
+ <h1 style="font-size:30px">${prof?"Área do <em>professor</em>":"Inglês para quem <em>opera</em> e quer <em>falar</em>."}</h1>
+ <p>${prof?"Turma, aulas em vídeo, arquivos, provas e correção.":"Lições, flashcards, aulas do professor e provas, salvos na sua conta."}</p></div>
+ <form id="lg-form" onsubmit="event.preventDefault();doLogin()" style="max-width:420px">
+  <div class="seg" role="tablist" aria-label="Tipo de conta"><button type="button" class="${!prof?"on":""}" onclick="LG.tipo='aluno';relogin()">${ico("user")} Sou aluno</button><button type="button" class="${prof?"on":""}" onclick="LG.tipo='professor';relogin()">${ico("board")} Sou professor</button></div>
+  <div class="seg" style="margin-top:-6px"><button type="button" class="${!criar?"on":""}" onclick="LG.modo='entrar';relogin()">Entrar</button><button type="button" class="${criar?"on":""}" onclick="LG.modo='criar';relogin()">Criar conta</button></div>
+  ${criar?`<label for="lg-nome" style="font-size:13px;color:var(--sub);font-weight:600">Seu nome</label><input class="field" id="lg-nome" autocomplete="name" placeholder="Nome e sobrenome" required>`:""}
+  <label for="lg-email" style="font-size:13px;color:var(--sub);font-weight:600">E-mail</label><input class="field" id="lg-email" type="email" autocomplete="email" inputmode="email" placeholder="voce@email.com" required>
+  <label for="lg-senha" style="font-size:13px;color:var(--sub);font-weight:600">Senha</label><input class="field" id="lg-senha" type="password" autocomplete="${criar?"new-password":"current-password"}" minlength="6" placeholder="mínimo 6 caracteres" required>
+  ${prof&&criar?`<label for="lg-cod" style="font-size:13px;color:var(--sub);font-weight:600">Código do professor</label><input class="field" id="lg-cod" autocomplete="off" placeholder="PROF-XXXXXXXX" required style="font-family:var(--mono);letter-spacing:1px">`:""}
+  <div id="lg-err" role="alert" style="color:var(--red);font-size:14px;min-height:20px;margin:-8px 0 8px"></div>
+  <button class="cta" type="submit" id="lg-go">${criar?(prof?"Criar conta de professor":"Criar minha conta"):(prof?"Entrar como professor":"Entrar")}</button>
+  ${criar?"":`<button type="button" class="ghost" onclick="forgot()">Esqueci a senha</button>`}
+ </form></div>`;
+ setTimeout(()=>document.getElementById(criar?"lg-nome":"lg-email")?.focus(),80);
+}
+function relogin(){document.getElementById("ov").innerHTML="";loginScreen()}
+async function doLogin(){
+ if(!sb){document.getElementById("lg-err").textContent="Sem conexão com o servidor. Recarregue a página.";return}
+ const g=id=>document.getElementById(id)?.value.trim()||"",er=document.getElementById("lg-err"),bt=document.getElementById("lg-go");
+ const email=g("lg-email"),senha=document.getElementById("lg-senha").value;
+ er.textContent="";bt.disabled=true;bt.textContent="Aguarde...";
+ try{
+  if(LG.modo==="criar"){
+   const nome=g("lg-nome");if(!nome)throw new Error("Digite o seu nome.");
+   const {data,error}=await sb.auth.signUp({email,password:senha,options:{data:{name:nome}}});if(error)throw error;
+   if(!data.session){const r=await sb.auth.signInWithPassword({email,password:senha});if(r.error)throw r.error}
+   if(LG.tipo==="professor"){const {data:ok,error:e2}=await sb.rpc("claim_teacher",{code:g("lg-cod")});if(e2)throw e2;if(!ok){await afterLogin();toast("Conta criada como aluno: o código do professor não confere.");return}}
+  }else{
+   const {error}=await sb.auth.signInWithPassword({email,password:senha});if(error)throw error;
+  }
+  await afterLogin();
+  if(LG.tipo==="professor"&&!TEACHER)askTeacherCode();
+ }catch(e){er.textContent=errMsg(e);bt.disabled=false;bt.textContent=LG.modo==="criar"?"Criar conta":"Entrar"}
+}
+async function forgot(){
+ const email=document.getElementById("lg-email").value.trim(),er=document.getElementById("lg-err");
+ if(!email){er.textContent="Digite o seu e-mail acima e toque de novo em Esqueci a senha.";return}
+ const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:STUDENT_URL});
+ er.style.color="var(--green)";er.textContent=error?errMsg(error):"Se o e-mail tiver conta, chega um link para criar outra senha.";
+}
+function askTeacherCode(){
+ sheet(`<h3 style="margin:0 0 6px;text-align:center">Esta conta é de aluno</h3><p style="text-align:center;color:var(--sub);margin:0 0 12px">Para virar professor, digite o código do professor.</p>
+ <input class="field" id="tc" placeholder="PROF-XXXXXXXX" style="font-family:var(--mono)"><div id="tcerr" style="color:var(--red);font-size:14px;min-height:18px;margin:-8px 0 8px"></div>
+ <button class="cta" onclick="claimCode()">Confirmar código</button><button class="ghost" onclick="closeSheet()">Continuar como aluno</button>`);
+}
+async function claimCode(){
+ const {data,error}=await sb.rpc("claim_teacher",{code:document.getElementById("tc").value.trim()});
+ if(error||!data){document.getElementById("tcerr").textContent="Código errado.";return}
+ closeSheet();await afterLogin();toast("Pronto: conta de professor ✅");
+}
+async function afterLogin(){
+ const {data:{session}}=await sb.auth.getSession();SESSION=session;if(!SESSION)return;
+ let prof=null;for(let i=0;i<3&&!prof;i++){const r=await sb.from("profiles").select("*").eq("id",SESSION.user.id).maybeSingle();prof=r.data;if(!prof)await new Promise(r=>setTimeout(r,500))}
+ PROFILE=prof||{id:SESSION.user.id,name:SESSION.user.user_metadata?.name||"",role:"aluno"};
+ if(PROFILE.name)S.name=PROFILE.name;
+ await loadProgress();setRole();
+ sb.from("profiles").update({last_seen:new Date().toISOString()}).eq("id",SESSION.user.id).then(()=>{});
+ loadMeeting();
+ document.getElementById("ov").innerHTML="";render();
+}
+async function logout(){await sb.auth.signOut();try{localStorage.removeItem(KEY)}catch(e){}location.reload()}
+async function boot(){
+ if(!sb){SESSION=null;loginScreen();document.getElementById("lg-err").textContent="Não deu para carregar o servidor. Confira a internet e recarregue.";return}
+ const RECOVERY=/type=recovery/.test(location.hash);
+ sb.auth.onAuthStateChange((ev,s)=>{if(ev==="SIGNED_OUT"){SESSION=null;PROFILE=null;render()}if(ev==="PASSWORD_RECOVERY")setTimeout(newPassword,300)});
+ const {data:{session}}=await sb.auth.getSession();
+ if(session)await afterLogin();else render();
+ if(RECOVERY&&session){history.replaceState(null,"",location.pathname);newPassword()}
+}
+/* volta do e-mail "Esqueci a senha": o aluno cria a senha nova */
+function newPassword(){
+ if(document.getElementById("np1"))return;
+ sheet(`<h3 style="margin:0 0 6px;text-align:center">Crie a sua senha nova</h3><p style="text-align:center;color:var(--sub);margin:0 0 12px">Você entrou pelo link do e-mail. Escolha a senha nova para os próximos acessos.</p>
+ <label for="np1" style="font-size:13px;color:var(--sub);font-weight:600">Senha nova</label><input class="field" id="np1" type="password" autocomplete="new-password" minlength="6" placeholder="mínimo 6 caracteres">
+ <label for="np2" style="font-size:13px;color:var(--sub);font-weight:600">Repita a senha nova</label><input class="field" id="np2" type="password" autocomplete="new-password">
+ <div id="np-err" style="color:var(--red);font-size:14px;min-height:18px;margin:-8px 0 8px"></div>
+ <button class="cta" onclick="saveNewPassword()">Salvar senha nova</button>`);
+ setTimeout(()=>document.getElementById("np1")?.focus(),80);
+}
+async function saveNewPassword(){
+ const a=document.getElementById("np1").value,b=document.getElementById("np2").value,er=document.getElementById("np-err");
+ if(a.length<6){er.textContent="A senha precisa ter pelo menos 6 caracteres.";return}
+ if(a!==b){er.textContent="As duas senhas não são iguais.";return}
+ const {error}=await sb.auth.updateUser({password:a});
+ if(error){er.textContent=errMsg(error);return}
+ closeSheet();toast("Senha nova salva ✅");
+}
+
+/* ---------- progresso salvo na conta ---------- */
+const LOCALONLY=["theme","sound","pinHash"];
+async function loadProgress(){
+ const {data}=await sb.from("progress").select("data,updated_at").eq("user_id",SESSION.user.id).maybeSingle();
+ const remote=data?.data||null;
+ if(remote&&Object.keys(remote).length){const keep={};LOCALONLY.forEach(k=>keep[k]=S[k]);Object.assign(S,remote,keep);if(PROFILE?.name)S.name=PROFILE.name;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+ else pushProgress(true);
+}
+let pushT=null;
+function pushProgress(now){
+ if(!SESSION)return;clearTimeout(pushT);
+ pushT=setTimeout(()=>{const d={...S};LOCALONLY.forEach(k=>delete d[k]);delete d.prof;
+  sb.from("progress").upsert({user_id:SESSION.user.id,data:d,updated_at:new Date().toISOString()}).then(({error})=>{if(error)console.warn("progresso",error.message)})},now?0:1500);
+}
+window.onSaved=()=>pushProgress();
+
+/* ---------- dados do servidor com cache por tela ---------- */
+const DATA={};
+function need(k,loader){if(!(k in DATA)){DATA[k]=null;loader().then(v=>{DATA[k]=v;render()}).catch(e=>{DATA[k]={error:errMsg(e)};render()})}return DATA[k]}
+const reload=(...ks)=>{ks.forEach(k=>delete DATA[k]);render()};
+const loading=t=>`<div class="calc" style="text-align:center;color:var(--sub)">${t||"Carregando..."}</div>`;
+const failBox=d=>`<div class="calc" style="color:var(--red)">${esc(d.error)} <button class="ghost" style="width:auto;margin:0" onclick="for(const k in DATA)delete DATA[k];render()">Tentar de novo</button></div>`;
+async function q(p){const {data,error}=await p;if(error)throw error;return data}
+async function signUrls(rows){
+ const paths=rows.filter(r=>r.file_path).map(r=>r.file_path);if(!paths.length)return rows;
+ const {data}=await sb.storage.from(BUCKET).createSignedUrls(paths,3600*6);
+ const m={};(data||[]).forEach(x=>m[x.path]=x.signedUrl);rows.forEach(r=>r.url=m[r.file_path]);return rows;
+}
+const loadMaterials=async()=>signUrls(await q(sb.from("materials").select("*").order("created_at",{ascending:false})));
+
+/* ---------- aulas (o que o professor publicou) ---------- */
+function materialCard(m,admin){
+ const media=m.kind==="short"&&m.url?`<video src="${esc(m.url)}" controls playsinline preload="metadata" style="width:100%;max-height:72vh;border-radius:14px;background:#000;display:block"></video>`
+  :m.kind==="file"&&m.url?(/^image\//.test(m.file_type)?`<img src="${esc(m.url)}" alt="${esc(m.title)}" style="width:100%;border-radius:14px;display:block">`
+   :/^audio\//.test(m.file_type)?`<audio src="${esc(m.url)}" controls style="width:100%"></audio>`
+   :`<a class="cta blue" style="display:inline-block;width:auto;padding:11px 16px;text-decoration:none" href="${esc(m.url)}" target="_blank" rel="noopener">📎 Abrir ${esc((m.file_type||"").includes("pdf")?"PDF":"arquivo")}</a>`):"";
+ const tag={short:["🎥","Short"],file:["📎","Arquivo"],note:["📝","Anotação"]}[m.kind];
+ return `<article class="calc" style="margin-bottom:14px">
+ <div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin-bottom:8px"><div class="secth" style="margin:0">${tag[0]} ${esc(m.title)}</div><small class="num" style="color:var(--sub);white-space:nowrap">${fmtD(m.created_at)}</small></div>
+ ${m.caption?`<p style="margin:0 0 10px;font-size:16px">${esc(m.caption)}</p>`:""}${media}
+ ${m.notes?`<div class="tip" style="white-space:pre-wrap">📝 ${esc(m.notes)}</div>`:""}
+ ${admin?`<div style="display:flex;gap:8px;margin-top:12px"><span class="chip" style="font-size:12px;color:var(--sub)">${tag[1]}${m.file_size?` · ${(m.file_size/1048576).toFixed(1)} MB`:""}</span><button class="ghost" style="width:auto;margin:0 0 0 auto;color:var(--red)" onclick="delMaterial('${m.id}')">Apagar</button></div>`:""}
+ </article>`;
+}
+function viewAulas(){
+ const d=need("mat",loadMaterials);
+ let h=`<h1 class="large">Aulas</h1><p class="lead">Shorts, arquivos e anotações que o professor publicou.</p>`;
+ if(!d)return h+loading();if(d.error)return h+failBox(d);
+ if(!d.length)return h+`<div class="calc" style="text-align:center;color:var(--sub)">Ainda não tem aula publicada. Quando o professor publicar, aparece aqui.</div>`;
+ return h+`<div style="max-width:640px">${d.map(m=>materialCard(m,false)).join("")}</div>`;
+}
+
+/* ---------- professor: conteúdo ---------- */
+function viewConteudo(){
+ const d=need("mat",loadMaterials);
+ let h=`<h1 class="large">Conteúdo</h1><p class="lead">Publique para a turma: aparece na aba Aulas de todos os alunos.</p>
+ <div class="tiles" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));margin-bottom:22px">
+  <button class="calc" style="text-align:left;margin:0" onclick="openRecorder()"><b style="font-size:17px">🎥 Gravar short</b><div style="color:var(--sub);font-size:14px;margin-top:4px">Até ${MAX_SHORT} segundos, câmera e microfone</div></button>
+  <button class="calc" style="text-align:left;margin:0" onclick="pickFile()"><b style="font-size:17px">📎 Enviar arquivo</b><div style="color:var(--sub);font-size:14px;margin-top:4px">PDF, imagem ou áudio até 5 MB</div></button>
+  <button class="calc" style="text-align:left;margin:0" onclick="noteForm()"><b style="font-size:17px">📝 Anotação</b><div style="color:var(--sub);font-size:14px;margin-top:4px">Texto da aula, dever de casa</div></button>
+ </div><input type="file" id="mat-file" accept="application/pdf,image/*,audio/*" hidden onchange="fileChosen(this.files[0]);this.value=''">
+ <div class="secth">Publicados</div>`;
+ if(!d)return h+loading();if(d.error)return h+failBox(d);
+ return h+(d.length?`<div style="max-width:640px">${d.map(m=>materialCard(m,true)).join("")}</div>`:`<div class="calc" style="color:var(--sub)">Nada publicado ainda.</div>`);
+}
+async function publishMaterial(row,blob,ext){
+ if(blob){const path=`${row.kind}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8)}.${ext}`;
+  const up=await sb.storage.from(BUCKET).upload(path,blob,{contentType:row.file_type,upsert:false});if(up.error)throw up.error;
+  row.file_path=path;row.file_size=blob.size}
+ const {error}=await sb.from("materials").insert(row);if(error)throw error;
+ closeSheet();reload("mat");toast("Publicado para a turma ✅");
+}
+function matForm(title,extra,onsave){
+ sheet(`<h3 style="margin:0 0 10px">${title}</h3>${extra||""}
+ <label class="lbl" for="m-t" style="font-size:13px;color:var(--sub);font-weight:600">Título</label><input class="field" id="m-t" maxlength="80" placeholder="Ex.: Aula 3: Verb To Be">
+ <label for="m-c" style="font-size:13px;color:var(--sub);font-weight:600">Legenda (opcional)</label><input class="field" id="m-c" maxlength="160" placeholder="Ex.: I'm happy = Eu estou feliz">
+ <label for="m-n" style="font-size:13px;color:var(--sub);font-weight:600">Anotações (opcional)</label><textarea class="free" id="m-n" style="min-height:90px;margin-bottom:10px"></textarea>
+ <div id="m-err" style="color:var(--red);font-size:14px;min-height:18px"></div>
+ <button class="cta" id="m-go" onclick="(${onsave.toString()})()">Publicar para a turma</button><button class="ghost" onclick="stopRec(true);closeSheet()">Cancelar</button>`);
+ setTimeout(()=>document.getElementById("m-t")?.focus(),60);
+}
+const formVals=()=>({title:document.getElementById("m-t").value.trim(),caption:document.getElementById("m-c").value.trim(),notes:document.getElementById("m-n").value.trim()});
+async function runPublish(row,blob,ext){
+ const er=document.getElementById("m-err"),bt=document.getElementById("m-go");
+ if(!row.title){er.textContent="Dê um título.";return}
+ bt.disabled=true;bt.textContent="Enviando...";
+ try{await publishMaterial(row,blob,ext)}catch(e){er.textContent=errMsg(e);bt.disabled=false;bt.textContent="Publicar para a turma"}
+}
+function noteForm(){matForm("📝 Nova anotação","",function(){const v=formVals();if(!v.notes){document.getElementById("m-err").textContent="Escreva a anotação.";return}runPublish({kind:"note",...v},null)})}
+function pickFile(){document.getElementById("mat-file").click()}
+let PENDING=null;
+function fileChosen(f){
+ if(!f)return;if(f.size>MAX_FILE){toast(`Arquivo de ${(f.size/1048576).toFixed(1)} MB: o limite é 5 MB.`);return}
+ PENDING={blob:f,type:f.type||"application/octet-stream",ext:(f.name.split(".").pop()||"bin").toLowerCase().slice(0,5)};
+ matForm("📎 Enviar arquivo",`<p style="margin:0 0 10px;color:var(--sub)">${esc(f.name)} · ${(f.size/1048576).toFixed(2)} MB</p>`,function(){const v=formVals();runPublish({kind:"file",file_type:PENDING.type,...v},PENDING.blob,PENDING.ext)});
+ document.getElementById("m-t").value=f.name.replace(/\.[^.]+$/,"").slice(0,80);
+}
+async function delMaterial(id){
+ const m=(DATA.mat||[]).find(x=>x.id===id);if(!m)return;
+ sheet(`<h3 style="margin:0 0 6px;text-align:center">Apagar "${esc(m.title)}"?</h3><p style="text-align:center;color:var(--sub);margin:0 0 16px">Some da aba Aulas de todos os alunos. Não dá para desfazer.</p>
+ <button class="cta" style="background:var(--red);box-shadow:0 5px 0 #A1202C" onclick="delMaterialGo('${id}')">Apagar</button><button class="ghost" onclick="closeSheet()">Cancelar</button>`);
+}
+async function delMaterialGo(id){
+ const m=(DATA.mat||[]).find(x=>x.id===id);
+ if(m?.file_path)await sb.storage.from(BUCKET).remove([m.file_path]);
+ const {error}=await sb.from("materials").delete().eq("id",id);closeSheet();
+ if(error)toast(errMsg(error));else{reload("mat");toast("Apagado")}
+}
+
+/* ---------- gravador de short (30 s) ---------- */
+let REC={stream:null,mr:null,chunks:[],timer:null,t0:0,blob:null,type:""};
+function pickMime(){for(const t of["video/mp4;codecs=avc1,mp4a","video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm","video/mp4"])if(window.MediaRecorder&&MediaRecorder.isTypeSupported(t))return t;return""}
+async function openRecorder(){
+ if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){toast("Este navegador não grava vídeo. Use o Chrome, o Edge ou o Safari atualizado.");return}
+ sheet(`<h3 style="margin:0 0 10px">🎥 Gravar short</h3>
+ <div style="position:relative;background:#000;border-radius:16px;overflow:hidden;aspect-ratio:9/16;max-height:60vh;margin:0 auto"><video id="rec-v" playsinline muted autoplay style="width:100%;height:100%;object-fit:cover;display:block"></video>
+ <div id="rec-t" class="num" style="position:absolute;top:10px;left:10px;background:#000a;color:#fff;padding:4px 10px;border-radius:99px;font-weight:800">00:${String(MAX_SHORT).padStart(2,"0")}</div></div>
+ <div id="rec-err" style="color:var(--red);font-size:14px;min-height:18px;margin:8px 0"></div>
+ <div style="display:flex;gap:10px"><button class="cta" id="rec-go" style="background:var(--red);box-shadow:0 5px 0 #A1202C" onclick="startRec()">● Gravar</button></div>
+ <button class="ghost" onclick="stopRec(true);closeSheet()">Cancelar</button>`);
+ try{REC.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:720},height:{ideal:1280}},audio:true});document.getElementById("rec-v").srcObject=REC.stream}
+ catch(e){document.getElementById("rec-err").textContent=e.name==="NotAllowedError"?"Permita a câmera e o microfone no navegador.":"Não achei câmera neste aparelho."}
+}
+function startRec(){
+ if(!REC.stream)return;REC.type=pickMime();REC.chunks=[];
+ REC.mr=new MediaRecorder(REC.stream,REC.type?{mimeType:REC.type,videoBitsPerSecond:900000,audioBitsPerSecond:64000}:{videoBitsPerSecond:900000});
+ REC.mr.ondataavailable=e=>{if(e.data.size)REC.chunks.push(e.data)};
+ REC.mr.onstop=recDone;REC.mr.start(500);REC.t0=Date.now();
+ const b=document.getElementById("rec-go");b.textContent="■ Parar";b.onclick=()=>stopRec();
+ REC.timer=setInterval(()=>{const left=Math.max(0,MAX_SHORT-Math.floor((Date.now()-REC.t0)/1000));const el=document.getElementById("rec-t");if(el)el.textContent="00:"+String(left).padStart(2,"0");if(left<=0)stopRec()},250);
+}
+function stopRec(cancel){
+ clearInterval(REC.timer);
+ if(REC.mr&&REC.mr.state!=="inactive"){REC.cancel=!!cancel;REC.mr.stop()}
+ else if(cancel){REC.stream?.getTracks().forEach(t=>t.stop());REC.stream=null}
+}
+function recDone(){
+ REC.stream?.getTracks().forEach(t=>t.stop());REC.stream=null;if(REC.cancel){REC.cancel=false;return}
+ const type=(REC.type||"video/webm").split(";")[0];REC.blob=new Blob(REC.chunks,{type});
+ const ext=type.includes("mp4")?"mp4":"webm",url=URL.createObjectURL(REC.blob),secs=Math.round((Date.now()-REC.t0)/1000);
+ matForm("🎥 Publicar short",`<video src="${url}" controls playsinline style="width:100%;max-height:50vh;border-radius:14px;background:#000;display:block;margin-bottom:8px"></video>
+  <p style="margin:0 0 10px;color:var(--sub)">${Math.min(secs,MAX_SHORT)} s · ${(REC.blob.size/1048576).toFixed(1)} MB <button class="ghost" style="width:auto;margin:0;padding:4px 8px" onclick="openRecorder()">↺ Gravar de novo</button></p>`,
+  function(){const v=formVals();runPublish({kind:"short",file_type:REC.blob.type,...v},REC.blob,REC.blob.type.includes("mp4")?"mp4":"webm")});
+}
+
+/* ---------- provas ---------- */
+const QT={choice:"Múltipla escolha",fill:"Completar",open:"Resposta escrita",speak:"Resposta falada"};
+let PV={edit:null,take:null,sub:null};
+const loadTests=async()=>{
+ const tests=await q(sb.from("tests").select("*").order("created_at",{ascending:false}));
+ const subs=await q(TEACHER?sb.from("submissions").select("id,test_id,student_id,status,final_score,auto_score,auto_max,submitted_at"):sb.from("submissions").select("*").eq("student_id",SESSION.user.id));
+ return {tests,subs};
+};
+function viewProvas(){
+ if(PV.edit)return testEditor();
+ if(TEACHER&&PV.sub)return gradeView();
+ const d=need("tests",loadTests);
+ let h=`<h1 class="large">Provas</h1><p class="lead">${TEACHER?"Crie, publique e corrija as provas da turma.":"Faça as provas publicadas e veja a sua nota."}</p>`;
+ if(TEACHER)h+=`<button class="cta" style="width:auto;padding:12px 18px;margin-bottom:18px" onclick="newTest()">➕ Nova prova</button>`;
+ if(!d)return h+loading();if(d.error)return h+failBox(d);
+ if(!d.tests.length)return h+`<div class="calc" style="color:var(--sub)">${TEACHER?"Nenhuma prova criada ainda.":"Nenhuma prova publicada ainda."}</div>`;
+ if(TEACHER){
+  return h+`<div class="group" style="max-width:760px">${d.tests.map(t=>{const ss=d.subs.filter(s=>s.test_id===t.id),pend=ss.filter(s=>s.status==="entregue").length;
+   return `<div class="row"><div class="icon" style="background:${t.published?"var(--green)":"var(--gray)"}">📝</div><div class="t">${esc(t.title)}<div>${t.published?"Publicada":"Rascunho"} · ${t.questions.length} questões · ${ss.length} entrega${ss.length===1?"":"s"}${pend?` · <b style="color:var(--orange)">${pend} para corrigir</b>`:""}</div></div>
+   <button class="ghost" style="width:auto;margin:0" onclick="openSubs('${t.id}')">Entregas</button><button class="ghost" style="width:auto;margin:0" onclick="editTest('${t.id}')">Editar</button></div>`}).join("")}</div>`;
+ }
+ return h+`<div class="group" style="max-width:760px">${d.tests.map(t=>{const s=d.subs.find(x=>x.test_id===t.id);
+  const st=!s?`<span style="color:var(--blue);font-weight:700">Fazer prova ›</span>`:s.status==="corrigida"?`<b class="num up">Nota ${fmtN(s.final_score)}/${fmtN(maxPts(t))}</b>`:`<span style="color:var(--orange);font-weight:700">Entregue, aguardando correção</span>`;
+  return `<button class="row" onclick="${s?`seeMine('${t.id}')`:`takeTest('${t.id}')`}"><div class="icon" style="background:${s?(s.status==="corrigida"?"var(--green)":"var(--orange)"):"var(--blue)"}">📝</div><div class="t">${esc(t.title)}<div>${t.questions.length} questões${t.description?" · "+esc(t.description):""}</div></div>${st}</button>`}).join("")}</div>`;
+}
+const fmtN=n=>n==null?"—":(Math.round(n*10)/10).toString().replace(".",",");
+const maxPts=t=>t.questions.reduce((a,q)=>a+(+q.points||1),0);
+/* editor (professor) */
+function newTest(){PV.edit={id:null,title:"",description:"",published:false,qs:[{type:"choice",text:"",options:["","","",""],answer:0,points:1}]};render();scrollTo(0,0)}
+async function editTest(id){
+ const t=DATA.tests.tests.find(x=>x.id===id);const {data:k}=await sb.from("test_keys").select("keys").eq("test_id",id).maybeSingle();const keys=k?.keys||[];
+ PV.edit={id,title:t.title,description:t.description,published:t.published,qs:t.questions.map((q,i)=>({...q,options:q.options?[...q.options]:["","","",""],answer:q.type==="choice"?Math.max(0,(q.options||[]).indexOf(keys[i]?.answer)):(keys[i]?.answer||"")}))};render();scrollTo(0,0)
+}
+function testEditor(){
+ const e=PV.edit;
+ return `<button class="ghost" style="width:auto;text-align:left;padding:0;margin:14px 0 0" onclick="PV.edit=null;render()">‹ Provas</button>
+ <h1 class="large">${e.id?"Editar prova":"Nova prova"}</h1>
+ <div class="calc" style="max-width:760px"><label for="te-t" style="font-size:13px;color:var(--sub);font-weight:600">Título</label><input class="field" id="te-t" value="${esc(e.title)}" maxlength="80" placeholder="Ex.: Prova 1: Greetings e To Be" oninput="PV.edit.title=this.value">
+ <label for="te-d" style="font-size:13px;color:var(--sub);font-weight:600">Instruções (opcional)</label><input class="field" id="te-d" value="${esc(e.description)}" maxlength="160" oninput="PV.edit.description=this.value"></div>
+ ${e.qs.map((q,i)=>`<div class="calc" style="max-width:760px"><div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><b class="num">${i+1}.</b>
+  <select class="search" style="margin:0;width:auto" onchange="PV.edit.qs[${i}].type=this.value;render()">${Object.entries(QT).map(([k,l])=>`<option value="${k}" ${q.type===k?"selected":""}>${l}</option>`).join("")}</select>
+  <label style="font-size:13px;color:var(--sub);display:flex;gap:6px;align-items:center;margin-left:auto">Pontos <input type="number" min="0" step="0.5" value="${q.points}" style="width:70px" class="search" oninput="PV.edit.qs[${i}].points=+this.value||0"></label>
+  <button class="ghost" style="width:auto;margin:0;color:var(--red)" aria-label="Apagar questão" onclick="PV.edit.qs.splice(${i},1);render()">✕</button></div>
+  <textarea class="free" style="min-height:64px;margin-bottom:8px" placeholder="${q.type==="fill"?"Use ___ no lugar da palavra. Ex.: I ___ Brazilian.":q.type==="speak"?"Ex.: Fale em inglês: Eu sou do Brasil.":"Enunciado da questão"}" oninput="PV.edit.qs[${i}].text=this.value">${esc(q.text)}</textarea>
+  ${q.type==="choice"?q.options.map((o,j)=>`<label style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><input type="radio" name="ans${i}" ${q.answer===j?"checked":""} onchange="PV.edit.qs[${i}].answer=${j}" aria-label="Correta"><input class="search" style="margin:0" value="${esc(o)}" placeholder="Opção ${j+1}" oninput="PV.edit.qs[${i}].options[${j}]=this.value"></label>`).join("")+`<small style="color:var(--sub)">Marque a bolinha da opção certa.</small>`
+   :q.type==="fill"?`<input class="search" style="margin:0" value="${esc(q.answer||"")}" placeholder="Resposta certa (ex.: am)" oninput="PV.edit.qs[${i}].answer=this.value">`
+   :`<input class="search" style="margin:0" value="${esc(q.answer||"")}" placeholder="Resposta esperada, para você conferir ao corrigir (opcional)" oninput="PV.edit.qs[${i}].answer=this.value"><small style="color:var(--sub)">${q.type==="speak"?"O aluno responde falando; o app escreve o que ele disse.":"O aluno escreve; você corrige."}</small>`}
+ </div>`).join("")}
+ <div style="display:flex;gap:8px;flex-wrap:wrap;max-width:760px;margin-bottom:16px">${Object.entries(QT).map(([k,l])=>`<button class="ghost" style="width:auto;margin:0;border:1px solid var(--sep);border-radius:10px;padding:8px 12px" onclick="PV.edit.qs.push({type:'${k}',text:'',options:['','','',''],answer:${k==="choice"?0:"''"},points:1});render()">➕ ${l}</button>`).join("")}</div>
+ <div id="te-err" style="color:var(--red);font-size:14px;min-height:18px;max-width:760px"></div>
+ <div style="display:flex;gap:10px;flex-wrap:wrap;max-width:760px;margin-bottom:30px"><button class="cta" style="width:auto;padding:12px 18px" onclick="saveTest(true)">Publicar para a turma</button><button class="cta blue" style="width:auto;padding:12px 18px" onclick="saveTest(false)">Salvar rascunho</button>${e.id?`<button class="ghost" style="width:auto;margin:0;color:var(--red)" onclick="delTest()">Apagar prova</button>`:""}</div>`;
+}
+async function saveTest(pub){
+ const e=PV.edit,er=document.getElementById("te-err");
+ if(!e.title.trim()){er.textContent="Dê um título para a prova.";return}
+ if(!e.qs.length){er.textContent="Coloque pelo menos uma questão.";return}
+ for(const [i,q] of e.qs.entries()){if(!q.text.trim()){er.textContent=`Escreva o enunciado da questão ${i+1}.`;return}
+  if(q.type==="choice"&&q.options.filter(o=>o.trim()).length<2){er.textContent=`A questão ${i+1} precisa de pelo menos 2 opções.`;return}
+  if(q.type==="choice"&&!q.options[q.answer]?.trim()){er.textContent=`Marque a opção certa da questão ${i+1}.`;return}
+  if(q.type==="fill"&&!String(q.answer).trim()){er.textContent=`Escreva a resposta certa da questão ${i+1}.`;return}}
+ const questions=e.qs.map(q=>({type:q.type,text:q.text.trim(),points:+q.points||1,...(q.type==="choice"?{options:q.options.map(o=>o.trim()).filter(Boolean)}:{})}));
+ const keys=e.qs.map(q=>({type:q.type,points:+q.points||1,answer:q.type==="choice"?q.options[q.answer].trim():String(q.answer||"").trim()}));
+ try{
+  let id=e.id;
+  if(id)await q(sb.from("tests").update({title:e.title.trim(),description:e.description.trim(),questions,published:pub}).eq("id",id).select());
+  else id=(await q(sb.from("tests").insert({title:e.title.trim(),description:e.description.trim(),questions,published:pub}).select("id").single())).id;
+  await q(sb.from("test_keys").upsert({test_id:id,keys}).select());
+  PV.edit=null;reload("tests");toast(pub?"Prova publicada para a turma ✅":"Rascunho salvo");
+ }catch(err){er.textContent=errMsg(err)}
+}
+function delTest(){sheet(`<h3 style="margin:0 0 6px;text-align:center">Apagar esta prova?</h3><p style="text-align:center;color:var(--sub);margin:0 0 16px">As entregas e notas dos alunos desta prova também somem. Não dá para desfazer.</p>
+ <button class="cta" style="background:var(--red);box-shadow:0 5px 0 #A1202C" onclick="delTestGo()">Apagar prova</button><button class="ghost" onclick="closeSheet()">Cancelar</button>`)}
+async function delTestGo(){const {error}=await sb.from("tests").delete().eq("id",PV.edit.id);closeSheet();if(error)return toast(errMsg(error));PV.edit=null;reload("tests");toast("Prova apagada")}
+/* aluno faz a prova */
+function takeTest(id){
+ const t=DATA.tests.tests.find(x=>x.id===id);PV.take={t,ans:t.questions.map(()=>"")};
+ document.getElementById("ov").innerHTML=`<div class="lesson"><div class="lhead"><button class="x" aria-label="Sair" onclick="closeSheet()">✕</button><b style="flex:1">${esc(t.title)}</b></div>
+ <div class="lbody">${t.description?`<p style="color:var(--sub)">${esc(t.description)}</p>`:""}${t.questions.map((q,i)=>`<div class="calc"><div class="kind">${i+1}. ${QT[q.type]} · ${fmtN(q.points)} pt</div><h2 class="q" style="font-size:20px;margin-bottom:12px">${esc(q.text)}</h2>
+  ${q.type==="choice"?`<div class="opts">${q.options.map((o,j)=>`<button class="opt" data-q="${i}" data-j="${j}" onclick="PV.take.ans[${i}]=${esc(JSON.stringify(o))};document.querySelectorAll('[data-q=\\'${i}\\']').forEach(b=>b.classList.toggle('sel',b.dataset.j==='${j}'))">${esc(o)}</button>`).join("")}</div>`
+  :q.type==="speak"?`<div style="text-align:center"><button class="mic" id="tmic${i}" style="width:72px;height:72px" onclick="speakAnswer(${i})" aria-label="Responder falando">${ico("voice")}</button><div class="heard" id="theard${i}">Toque e responda falando em inglês</div></div>`
+  :`<textarea class="free" style="min-height:${q.type==="fill"?"54":"110"}px" placeholder="${q.type==="fill"?"Palavra que falta":"Sua resposta"}" oninput="PV.take.ans[${i}]=this.value"></textarea>`}</div>`).join("")}</div>
+ <div class="lfoot"><div class="in"><div id="tk-err" style="color:var(--red);font-size:14px;min-height:18px"></div><button class="cta" id="tk-go" onclick="submitTest()">Entregar prova</button></div></div></div>`;
+}
+function speakAnswer(i){
+ const R=window.SpeechRecognition||window.webkitSpeechRecognition,h=document.getElementById("theard"+i),m=document.getElementById("tmic"+i);
+ if(!R){h.textContent="Use o Chrome ou o Edge para responder falando.";return}
+ const r=new R();r.lang="en-US";m.classList.add("rec");h.textContent="Ouvindo...";
+ r.onresult=e=>{PV.take.ans[i]=e.results[0][0].transcript;h.innerHTML=`Você disse: <b>“${esc(PV.take.ans[i])}”</b> (toque de novo para refazer)`};
+ r.onerror=()=>{h.textContent="Não ouvi. Toque e fale de novo."};r.onend=()=>m.classList.remove("rec");r.start();
+}
+async function submitTest(){
+ const {t,ans}=PV.take,er=document.getElementById("tk-err"),bt=document.getElementById("tk-go");
+ const empty=ans.filter(a=>!String(a).trim()).length;
+ if(empty&&!bt.dataset.ok){er.textContent=`${empty} questão(ões) sem resposta. Toque de novo em Entregar para enviar assim mesmo.`;bt.dataset.ok=1;return}
+ bt.disabled=true;bt.textContent="Enviando...";
+ const {data,error}=await sb.rpc("submit_test",{p_test:t.id,p_answers:ans});
+ if(error){er.textContent=errMsg(error);bt.disabled=false;bt.textContent="Entregar prova";return}
+ sfx(data.auto_max&&data.auto_score/data.auto_max>=.7?"level":"win");
+ document.getElementById("ov").innerHTML=`<div class="lesson"><div class="lbody result"><div class="big">🎉</div><h2>Prova entregue!</h2>
+ <div class="stats"><div class="stat" style="--c:var(--green)"><div>Automática</div><div>${fmtN(data.auto_score)}/${fmtN(data.auto_max)}</div></div></div>
+ <p style="color:var(--sub)">${data.pending?"As respostas escritas e faladas o professor corrige. A nota final aparece em Provas.":"Nota final já calculada."}</p></div>
+ <div class="lfoot"><div class="in"><button class="cta" onclick="closeSheet();reload('tests')">Voltar para Provas</button></div></div></div>`;
+}
+function seeMine(id){
+ const t=DATA.tests.tests.find(x=>x.id===id),s=DATA.tests.subs.find(x=>x.test_id===id);
+ sheet(`<h3 style="margin:0 0 4px">${esc(t.title)}</h3><p style="color:var(--sub);margin:0 0 12px">Entregue em ${fmtD(s.submitted_at)}</p>
+ ${s.status==="corrigida"?`<div class="stats" style="margin:8px 0"><div class="stat" style="--c:var(--green)"><div>Nota</div><div>${fmtN(s.final_score)}/${fmtN(maxPts(t))}</div></div></div>${s.feedback?`<div class="tip" style="white-space:pre-wrap">💬 <b>Comentário do professor:</b><br>${esc(s.feedback)}</div>`:""}`:`<div class="tip">⏳ Aguardando a correção do professor. Parte automática: ${fmtN(s.auto_score)}/${fmtN(s.auto_max)}.</div>`}
+ <div class="group" style="margin-top:14px">${t.questions.map((q,i)=>`<div class="row"><div class="t">${i+1}. ${esc(q.text)}<div>Sua resposta: <b>${esc(s.answers[i]||"—")}</b></div></div></div>`).join("")}</div>
+ <button class="ghost" onclick="closeSheet()">Fechar</button>`);
+}
+/* professor corrige */
+async function openSubs(id){PV.sub={test:id,list:null,cur:null};render();
+ try{const t=DATA.tests.tests.find(x=>x.id===id);
+  const [subs,keys,profs]=await Promise.all([q(sb.from("submissions").select("*").eq("test_id",id).order("submitted_at",{ascending:false})),sb.from("test_keys").select("keys").eq("test_id",id).maybeSingle(),q(sb.from("profiles").select("id,name"))]);
+  const nm={};profs.forEach(p=>nm[p.id]=p.name||"Aluno");PV.sub={test:id,t,keys:keys.data?.keys||[],list:subs.map(s=>({...s,name:nm[s.student_id]||"Aluno"})),cur:null};
+ }catch(e){PV.sub.error=errMsg(e)}render()}
+function gradeView(){
+ const S2=PV.sub;let h=`<button class="ghost" style="width:auto;text-align:left;padding:0;margin:14px 0 0" onclick="PV.sub=null;reload('tests')">‹ Provas</button>`;
+ if(S2.error)return h+failBox({error:S2.error});if(!S2.list)return h+loading();
+ h+=`<h1 class="large">${esc(S2.t.title)}</h1><p class="lead">${S2.list.length} entrega${S2.list.length===1?"":"s"} · vale ${fmtN(maxPts(S2.t))} pontos</p>`;
+ if(S2.cur){const s=S2.list.find(x=>x.id===S2.cur);
+  return h+`<button class="ghost" style="width:auto;text-align:left;padding:0;margin:0 0 10px" onclick="PV.sub.cur=null;render()">‹ Todas as entregas</button>
+  <div class="calc" style="max-width:760px"><div class="secth" style="margin:0">${esc(s.name)}</div><p style="color:var(--sub);margin:4px 0 0">Entregue ${fmtD(s.submitted_at)} · automática ${fmtN(s.auto_score)}/${fmtN(s.auto_max)}</p></div>
+  ${S2.t.questions.map((qq,i)=>{const k=S2.keys[i]||{},a=String(s.answers[i]||"");const auto=["choice","fill"].includes(qq.type);const ok=auto&&a.trim().toLowerCase()===String(k.answer||"").trim().toLowerCase();
+   return `<div class="calc" style="max-width:760px"><div class="kind">${i+1}. ${QT[qq.type]} · ${fmtN(qq.points)} pt ${auto?(ok?'<span class="up">✓ certa</span>':'<span class="dn">✗ errada</span>'):'<span style="color:var(--orange)">corrigir</span>'}</div>
+   <b>${esc(qq.text)}</b><p style="margin:8px 0 4px">Resposta: <b style="color:var(--blue)">${esc(a||"—")}</b> ${qq.type==="speak"&&a?spkBtn(a):""}</p>${k.answer?`<small style="color:var(--sub)">Esperado: ${esc(k.answer)}</small>`:""}</div>`}).join("")}
+  <div class="calc" style="max-width:760px"><label for="g-n" style="font-size:13px;color:var(--sub);font-weight:600">Nota final (de ${fmtN(maxPts(S2.t))})</label><input class="field num" id="g-n" type="number" step="0.5" min="0" max="${maxPts(S2.t)}" value="${s.final_score??s.auto_score}">
+  <label for="g-f" style="font-size:13px;color:var(--sub);font-weight:600">Comentário para o aluno</label><textarea class="free" id="g-f" style="min-height:90px">${esc(s.feedback||"")}</textarea>
+  <div id="g-err" style="color:var(--red);font-size:14px;min-height:18px"></div><button class="cta" style="margin-top:6px" onclick="saveGrade('${s.id}')">Salvar correção</button></div>`;}
+ if(!S2.list.length)return h+`<div class="calc" style="color:var(--sub)">Nenhum aluno entregou ainda.</div>`;
+ return h+`<div class="group" style="max-width:760px">${S2.list.map(s=>`<button class="row" onclick="PV.sub.cur='${s.id}';render();scrollTo(0,0)"><div class="icon" style="background:${s.status==="corrigida"?"var(--green)":"var(--orange)"}">${s.status==="corrigida"?"✅":"⏳"}</div><div class="t">${esc(s.name)}<div>${fmtD(s.submitted_at)} · ${s.status==="corrigida"?"corrigida":"para corrigir"}</div></div><b class="num">${fmtN(s.final_score??s.auto_score)}/${fmtN(maxPts(S2.t))}</b></button>`).join("")}</div>`;
+}
+async function saveGrade(id){
+ const n=parseFloat(String(document.getElementById("g-n").value).replace(",",".")),f=document.getElementById("g-f").value.trim(),er=document.getElementById("g-err");
+ if(isNaN(n)||n<0||n>maxPts(PV.sub.t)){er.textContent=`A nota vai de 0 a ${fmtN(maxPts(PV.sub.t))}.`;return}
+ const {error}=await sb.from("submissions").update({final_score:n,feedback:f,status:"corrigida",graded_at:new Date().toISOString()}).eq("id",id);
+ if(error){er.textContent=errMsg(error);return}
+ const s=PV.sub.list.find(x=>x.id===id);Object.assign(s,{final_score:n,feedback:f,status:"corrigida"});PV.sub.cur=null;render();toast("Correção salva ✅ O aluno já vê a nota.");
+}
+
+/* ---------- professor: turma ---------- */
+const loadTurma=async()=>{
+ const [profs,prog,subs]=await Promise.all([q(sb.from("profiles").select("*").order("name")),q(sb.from("progress").select("user_id,data,updated_at")),q(sb.from("submissions").select("student_id,final_score,status,test_id"))]);
+ const pm={};prog.forEach(p=>pm[p.user_id]=p);
+ return profs.filter(p=>p.role==="aluno").map(p=>{const d=pm[p.id]?.data||{},ss=subs.filter(s=>s.student_id===p.id);
+  return {...p,xp:d.xp||0,licoes:Object.keys(d.done||{}).length,streak:d.streak||0,acerto:Object.values(d.done||{}).length?Math.round(Object.values(d.done).reduce((a,b)=>a+b,0)/Object.values(d.done).length):null,provas:ss.length,pend:ss.filter(s=>s.status==="entregue").length,ultimo:pm[p.id]?.updated_at||p.last_seen}});
+};
+function viewTurma(){
+ const d=need("turma",loadTurma);
+ let h=`<h1 class="large">Turma</h1><p class="lead">Os alunos que criaram conta no TradeTalk e o progresso de cada um.</p>`;
+ if(!d)return h+loading();if(d.error)return h+failBox(d);
+ const tot=d.length,ativos=d.filter(a=>a.ultimo&&Date.now()-new Date(a.ultimo)<7*864e5).length,pend=d.reduce((s,a)=>s+a.pend,0);
+ h+=`<div class="tiles" style="grid-template-columns:repeat(3,1fr);max-width:760px;margin-bottom:18px"><div><small>Alunos</small><b class="num">${tot}</b></div><div><small>Ativos 7 dias</small><b class="num up">${ativos}</b></div><div><small>Para corrigir</small><b class="num" style="color:${pend?"var(--orange)":"inherit"}">${pend}</b></div></div>
+ <div class="calc" style="max-width:760px;font-size:14px;color:var(--sub)">Para entrar, o aluno abre <b style="color:var(--text)">${esc(STUDENT_URL)}</b>, toca em <b style="color:var(--text)">Criar conta</b> e usa nome, e-mail e senha.</div>`;
+ if(!tot)return h+`<div class="calc" style="color:var(--sub)">Nenhum aluno criou conta ainda.</div>`;
+ return h+`<div class="group" style="max-width:760px">${d.map(a=>`<div class="row"><div class="icon" style="background:var(--blue)">${esc((a.name||"?").trim()[0]||"?").toUpperCase()}</div><div class="t">${esc(a.name||"Sem nome")}<div>⚡ ${a.xp} XP · ${a.licoes} lições${a.acerto!=null?` · ${a.acerto}% acerto`:""} · 🔥 ${a.streak} · ${a.provas} prova${a.provas===1?"":"s"}${a.pend?` (<b style="color:var(--orange)">${a.pend} p/ corrigir</b>)`:""}</div></div><small class="num" style="color:var(--sub);white-space:nowrap">${a.ultimo?fmtD(a.ultimo):"—"}</small></div>`).join("")}</div>`;
+}
+
+/* ---------- ao vivo publicado para a turma ---------- */
+async function loadMeeting(){
+ const {data}=await sb.from("meetings").select("*").order("created_at",{ascending:false}).limit(1);
+ const m=data?.[0];if(m){const c=meetCode(m.meet_url);if(c&&c!==S.meet){S.meet=c;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(tab==="live")render()}}
+}
+async function publishMeeting(){
+ if(!S.meet){document.getElementById("meet-err").textContent="Cole o link da reunião primeiro.";return}
+ const {error}=await sb.from("meetings").insert({meet_url:meetURL(S.meet),title:"Aula ao vivo"});
+ toast(error?errMsg(error):"Aula publicada: o botão Entrar aparece para toda a turma ✅");
+}
+
+importFromHash();boot();
 </script>
 </body>
 </html>
