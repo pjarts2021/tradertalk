@@ -1472,12 +1472,13 @@ async function publishMaterial(row,blob,ext){
  closeSheet();reload("mat");toast("Publicado para a turma ✅");
 }
 function matForm(title,extra,onsave){
+ window.__matSave=onsave; /* guarda a ação do botão (antes ia dentro do onclick e quebrava com aspas) */
  sheet(`<h3 style="margin:0 0 10px">${title}</h3>${extra||""}
  <label class="lbl" for="m-t" style="font-size:13px;color:var(--sub);font-weight:600">Título</label><input class="field" id="m-t" maxlength="80" placeholder="Ex.: Aula 3: Verb To Be">
  <label for="m-c" style="font-size:13px;color:var(--sub);font-weight:600">Legenda (opcional)</label><input class="field" id="m-c" maxlength="160" placeholder="Ex.: I'm happy = Eu estou feliz">
  <label for="m-n" style="font-size:13px;color:var(--sub);font-weight:600">Anotações (opcional)</label><textarea class="free" id="m-n" style="min-height:90px;margin-bottom:10px"></textarea>
  <div id="m-err" style="color:var(--red);font-size:14px;min-height:18px"></div>
- <button class="cta" id="m-go" onclick="(${onsave.toString()})()">Publicar para a turma</button><button class="ghost" onclick="stopRec(true);closeSheet()">Cancelar</button>`);
+ <button class="cta" id="m-go" onclick="window.__matSave&&window.__matSave()">Publicar para a turma</button><button class="ghost" onclick="stopRec(true);closeSheet()">Cancelar</button>`);
  setTimeout(()=>document.getElementById("m-t")?.focus(),60);
 }
 const formVals=()=>({title:document.getElementById("m-t").value.trim(),caption:document.getElementById("m-c").value.trim(),notes:document.getElementById("m-n").value.trim()});
