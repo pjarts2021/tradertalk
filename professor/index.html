@@ -854,7 +854,7 @@ function viewProf(){
  let body="";
  if(P.mode==="lousa"){
   body=`<div class="lousa ${P.full?"full":""}" id="lousa"><div class="lbar" id="lbar">${lousaBar()}</div><div class="lstage" id="lstage"><canvas id="lcv"></canvas></div></div>
-  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 4px 0"><button class="cta" style="width:auto;padding:12px 18px;margin:0" onclick="lSend()">📤 Enviar lousa para a turma</button><span style="color:var(--sub);font-size:13px;flex:1;min-width:220px">Tudo que você escreve fica salvo sozinho. Quando terminar, toque em Enviar: os alunos veem na aba Aulas.</span></div>`;
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 4px 0"><button class="cta" style="width:auto;padding:12px 18px;margin:0" onclick="lSend()">📤 Enviar lousa para a turma</button><span style="color:var(--sub);font-size:13px;flex:1;min-width:220px"><b id="bsync">${SESSION?"☁️ Salvo na sua conta":""}</b> Tudo que você escreve fica salvo sozinho, em qualquer aparelho que você entrar. Quando terminar, toque em Enviar: os alunos veem na aba Aulas.</span></div>`;
  }
  if(P.mode==="notas"){
   const N=(t,c,ti)=>`<button title="${ti||""}" onmousedown="event.preventDefault()" onclick="${c}">${t}</button>`;
@@ -1363,7 +1363,7 @@ async function afterLogin(){
  let prof=null;for(let i=0;i<3&&!prof;i++){const r=await sb.from("profiles").select("*").eq("id",SESSION.user.id).maybeSingle();prof=r.data;if(!prof)await new Promise(r=>setTimeout(r,500))}
  PROFILE=prof||{id:SESSION.user.id,name:SESSION.user.user_metadata?.name||"",role:"aluno"};
  if(PROFILE.name)S.name=PROFILE.name;
- await loadProgress();setRole();
+ await loadProgress();setRole();await loadBoard();
  sb.from("profiles").update({last_seen:new Date().toISOString()}).eq("id",SESSION.user.id).then(()=>{});
  loadMeeting();loadTrailLessons();
  document.getElementById("ov").innerHTML="";render();
@@ -1410,7 +1410,30 @@ function pushProgress(now){
  pushT=setTimeout(()=>{const d={...S};LOCALONLY.forEach(k=>delete d[k]);delete d.prof;
   sb.from("progress").upsert({user_id:SESSION.user.id,data:d,updated_at:new Date().toISOString()}).then(({error})=>{if(error)console.warn("progresso",error.message)})},now?0:1500);
 }
-window.onSaved=()=>pushProgress();
+/* lousa e anotações do professor salvas na conta (tabela boards) */
+let boardSig=null,boardT=null,boardReady=false;
+const hasBoard=p=>!!p&&((p.pages||[]).some(Boolean)||!!String(p.notes||"").replace(/<[^>]*>|&nbsp;|\s/g,""));
+const sigOf=p=>(p.pages||[]).map(x=>(x||"").length+(x||"").slice(-24)).join(",")+"|"+(p.notes||"");
+async function loadBoard(){
+ if(!SESSION||!TEACHER)return;
+ const {data,error}=await sb.from("boards").select("pages,notes,updated_at").eq("user_id",SESSION.user.id).maybeSingle();
+ if(error){console.warn("lousa",error.message);return}
+ const loc=S.prof,rt=data?Date.parse(data.updated_at):0,lt=loc?.t||0;
+ if(data&&(rt>=lt||!hasBoard(loc))&&hasBoard(data)){S.prof={pages:data.pages.length?data.pages:[""],notes:data.notes||"",t:rt};try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+ boardReady=true;
+ if(hasBoard(S.prof)&&(!data||lt>rt||!hasBoard(data)))pushBoard(true);else boardSig=S.prof?sigOf(S.prof):null;
+}
+function pushBoard(now){
+ if(!SESSION||!TEACHER||!boardReady||!S.prof)return;
+ const sg=sigOf(S.prof);if(sg===boardSig&&!now)return;
+ S.prof.t=Date.now();clearTimeout(boardT);
+ boardT=setTimeout(async()=>{const p=S.prof,s2=sigOf(p);
+  const {error}=await sb.from("boards").upsert({user_id:SESSION.user.id,pages:p.pages,notes:p.notes||"",updated_at:new Date(p.t).toISOString()});
+  if(error){console.warn("lousa",error.message);const b=document.getElementById("bsync");if(b)b.textContent="⚠️ Sem internet: salvo só neste aparelho"}
+  else{boardSig=s2;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}const b=document.getElementById("bsync");if(b)b.textContent="☁️ Salvo na sua conta"}},now?0:2500);
+ const b=document.getElementById("bsync");if(b)b.textContent="Salvando...";
+}
+window.onSaved=()=>{pushProgress();pushBoard()};
 
 /* ---------- dados do servidor com cache por tela ---------- */
 const DATA={};
