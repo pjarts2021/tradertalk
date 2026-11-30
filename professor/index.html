@@ -633,9 +633,9 @@ const T=(k,l,ic,w)=>[k,l,()=>ico(ic),w];
 function setRole(){
  TEACHER=PROFILE?.role==="professor";
  TABS=TEACHER
-  ?[T("turma","Turma","user","both"),T("conteudo","Conteúdo","present","both"),T("provas","Exercícios","list","both"),T("live","Ao vivo","live","both"),T("prof","Lousa","board","dk"),T("path","Aprender","candles","dk"),T("fc","Flashcards","cards","dk"),T("trader","Trader","target","dk"),T("gram","Gramática","book","dk"),T("words","Frases","chat","dk"),T("me","Perfil","user","dk"),T("more","Mais","more","mb")]
-  :[T("path","Aprender","candles","both"),T("aulas","Aulas","present","both"),T("fc","Flashcards","cards","both"),T("provas","Exercícios","list","both"),T("live","Ao vivo","live","dk"),T("trader","Trader","target","dk"),T("gram","Gramática","book","dk"),T("words","Frases","chat","dk"),T("me","Perfil","user","dk"),T("more","Mais","more","mb")];
- MORE=TEACHER?["prof","path","fc","trader","gram","words","me"]:["live","trader","gram","words","me"];
+  ?[T("turma","Turma","user","both"),T("conteudo","Conteúdo","present","both"),T("exercicios","Exercícios","list","both"),T("provas","Provas","trophy","both"),T("live","Ao vivo","live","dk"),T("prof","Lousa","board","dk"),T("path","Aprender","candles","dk"),T("fc","Flashcards","cards","dk"),T("trader","Trader","target","dk"),T("gram","Gramática","book","dk"),T("words","Frases","chat","dk"),T("me","Perfil","user","dk"),T("more","Mais","more","mb")]
+  :[T("path","Aprender","candles","both"),T("aulas","Aulas","present","both"),T("exercicios","Exercícios","list","both"),T("provas","Provas","trophy","both"),T("fc","Flashcards","cards","dk"),T("live","Ao vivo","live","dk"),T("trader","Trader","target","dk"),T("gram","Gramática","book","dk"),T("words","Frases","chat","dk"),T("me","Perfil","user","dk"),T("more","Mais","more","mb")];
+ MORE=TEACHER?["live","prof","path","fc","trader","gram","words","me"]:["fc","live","trader","gram","words","me"];
  if(!TABS.some(t=>t[0]===tab)&&!MORE.includes(tab))tab=TEACHER?"turma":"path";
 }
 function tabsBar(){return `<nav class="tabs"><div class="in">${TABS.map(([k,l,ic,w])=>`<button class="${(tab===k||(k==="more"&&MORE.includes(tab)))?"on":""} ${w==="dk"?"dkonly":w==="mb"?"mbonly":""}" onclick="go2('${k}')">${ic()}${l}</button>`).join("")}</div></nav>`}
@@ -646,7 +646,7 @@ function viewMore(){
 function render(){
  if(!SESSION){loginScreen();return}
  if(!S.name){askName();}
- const v={path:viewPath,words:viewWords,me:viewMe,gram:viewGram,trader:viewTrader,live:viewLive,fc:viewFC,prof:viewProf,more:viewMore,turma:viewTurma,conteudo:viewConteudo,provas:viewProvas,aulas:viewAulas}[tab]();
+ const v={path:viewPath,words:viewWords,me:viewMe,gram:viewGram,trader:viewTrader,live:viewLive,fc:viewFC,prof:viewProf,more:viewMore,turma:viewTurma,conteudo:viewConteudo,provas:viewProvas,exercicios:viewProvas,aulas:viewAulas}[tab]();
  document.getElementById("app").innerHTML=topBar()+`<main class="wrap">${v}</main>`+tabsBar();
 }
 function viewPath(){
@@ -1458,7 +1458,8 @@ function viewConteudo(){
   <button class="calc" style="text-align:left;margin:0" onclick="pickFile()"><b style="font-size:17px">📎 Enviar arquivo</b><div style="color:var(--sub);font-size:14px;margin-top:4px">PDF, imagem ou áudio até 5 MB</div></button>
   <button class="calc" style="text-align:left;margin:0" onclick="noteForm()"><b style="font-size:17px">📝 Anotação</b><div style="color:var(--sub);font-size:14px;margin-top:4px">Texto da aula, dever de casa</div></button>
   <button class="calc" style="text-align:left;margin:0;border-color:var(--green)" onclick="lessonForm()"><b style="font-size:17px">📚 Lição para a trilha</b><div style="color:var(--sub);font-size:14px;margin-top:4px">Matéria com frases: vira lição, exercícios e flashcards para todos</div></button>
-  <button class="calc" style="text-align:left;margin:0" onclick="go2('provas');newTest()"><b style="font-size:17px">✅ Exercício ou prova</b><div style="color:var(--sub);font-size:14px;margin-top:4px">Questões com correção automática e nota</div></button>
+  <button class="calc" style="text-align:left;margin:0" onclick="go2('exercicios');newTest('exercicio')"><b style="font-size:17px">📝 Exercício</b><div style="color:var(--sub);font-size:14px;margin-top:4px">Para treinar; você corrige e dá nota</div></button>
+  <button class="calc" style="text-align:left;margin:0" onclick="go2('provas');newTest('prova')"><b style="font-size:17px">🏆 Prova</b><div style="color:var(--sub);font-size:14px;margin-top:4px">Com tempo limite e entrega automática</div></button>
  </div><input type="file" id="mat-file" accept="application/pdf,image/*,audio/*" hidden onchange="fileChosen(this.files[0]);this.value=''">
  <div class="secth">Publicados</div>`;
  if(!d)return h+loading();if(d.error)return h+failBox(d);
@@ -1553,36 +1554,41 @@ const loadTests=async()=>{
  const subs=await q(TEACHER?sb.from("submissions").select("id,test_id,student_id,status,final_score,auto_score,auto_max,submitted_at"):sb.from("submissions").select("*").eq("student_id",SESSION.user.id));
  return {tests,subs};
 };
+const KIND=()=>tab==="provas"?"prova":"exercicio";
+const KN={exercicio:{um:"exercício",Um:"Exercício",tit:"Exercícios",ic:"📝"},prova:{um:"prova",Um:"Prova",tit:"Provas",ic:"🏆"}};
 function viewProvas(){
  if(PV.edit)return testEditor();
  if(TEACHER&&PV.sub)return gradeView();
- const d=need("tests",loadTests);
- let h=`<h1 class="large">Exercícios</h1><p class="lead">${TEACHER?"Crie exercícios e provas, publique para a turma e corrija.":"Faça os exercícios e provas publicados e veja a sua nota."}</p>`;
- if(TEACHER)h+=`<button class="cta" style="width:auto;padding:12px 18px;margin-bottom:18px" onclick="newTest()">➕ Novo exercício ou prova</button>`;
- if(!d)return h+loading();if(d.error)return h+failBox(d);
- if(!d.tests.length)return h+`<div class="calc" style="color:var(--sub)">${TEACHER?"Nenhuma prova criada ainda.":"Nenhuma prova publicada ainda."}</div>`;
+ const all=need("tests",loadTests),K=KIND(),N=KN[K];
+ let h=`<h1 class="large">${N.tit}</h1><p class="lead">${K==="prova"?(TEACHER?"Aplique provas para a turma, com tempo limite se quiser, e corrija.":"As provas aplicadas pelo professor. Atenção ao tempo."):(TEACHER?"Exercícios para a turma treinar. Você corrige e dá a nota.":"Exercícios do professor para treinar. Veja a nota e o comentário.")}</p>`;
+ if(TEACHER)h+=`<button class="cta" style="width:auto;padding:12px 18px;margin-bottom:18px" onclick="newTest('${K}')">➕ Nova ${K==="prova"?"prova":"lista de exercícios"}</button>`;
+ if(!all)return h+loading();if(all.error)return h+failBox(all);
+ const d={tests:all.tests.filter(t=>(t.kind||"exercicio")===K),subs:all.subs};
+ if(!d.tests.length)return h+`<div class="calc" style="color:var(--sub)">${TEACHER?`Nenhum${K==="prova"?"a prova criada":" exercício criado"} ainda.`:`Nenhum${K==="prova"?"a prova publicada":" exercício publicado"} ainda.`}</div>`;
  if(TEACHER){
   return h+`<div class="group" style="max-width:760px">${d.tests.map(t=>{const ss=d.subs.filter(s=>s.test_id===t.id),pend=ss.filter(s=>s.status==="entregue").length;
-   return `<div class="row"><div class="icon" style="background:${t.published?"var(--green)":"var(--gray)"}">📝</div><div class="t">${esc(t.title)}<div>${t.published?"Publicada":"Rascunho"} · ${t.questions.length} questões · ${ss.length} entrega${ss.length===1?"":"s"}${pend?` · <b style="color:var(--orange)">${pend} para corrigir</b>`:""}</div></div>
+   return `<div class="row"><div class="icon" style="background:${t.published?"var(--green)":"var(--gray)"}">${N.ic}</div><div class="t">${esc(t.title)}<div>${t.published?"Publicado":"Rascunho"} · ${t.questions.length} questões${t.time_limit?` · ⏰ ${t.time_limit} min`:""} · ${ss.length} entrega${ss.length===1?"":"s"}${pend?` · <b style="color:var(--orange)">${pend} para corrigir</b>`:""}</div></div>
    <button class="ghost" style="width:auto;margin:0" onclick="openSubs('${t.id}')">Entregas</button><button class="ghost" style="width:auto;margin:0" onclick="editTest('${t.id}')">Editar</button></div>`}).join("")}</div>`;
  }
  return h+`<div class="group" style="max-width:760px">${d.tests.map(t=>{const s=d.subs.find(x=>x.test_id===t.id);
   const st=!s?`<span style="color:var(--blue);font-weight:700">Fazer ›</span>`:s.status==="corrigida"?`<b class="num up">Nota ${fmtN(s.final_score)}/${fmtN(maxPts(t))}</b>`:`<span style="color:var(--orange);font-weight:700">Entregue, aguardando correção</span>`;
-  return `<button class="row" onclick="${s?`seeMine('${t.id}')`:`takeTest('${t.id}')`}"><div class="icon" style="background:${s?(s.status==="corrigida"?"var(--green)":"var(--orange)"):"var(--blue)"}">📝</div><div class="t">${esc(t.title)}<div>${t.questions.length} questões${t.description?" · "+esc(t.description):""}</div></div>${st}</button>`}).join("")}</div>`;
+  return `<button class="row" onclick="${s?`seeMine('${t.id}')`:`takeTest('${t.id}')`}"><div class="icon" style="background:${s?(s.status==="corrigida"?"var(--green)":"var(--orange)"):"var(--blue)"}">${N.ic}</div><div class="t">${esc(t.title)}<div>${t.questions.length} questões${t.time_limit?` · ⏰ ${t.time_limit} min`:""}${t.description?" · "+esc(t.description):""}</div></div>${st}</button>`}).join("")}</div>`;
 }
 const fmtN=n=>n==null?"—":(Math.round(n*10)/10).toString().replace(".",",");
 const maxPts=t=>t.questions.reduce((a,q)=>a+(+q.points||1),0);
 /* editor (professor) */
-function newTest(){PV.edit={id:null,title:"",description:"",published:false,qs:[{type:"choice",text:"",options:["","","",""],answer:0,points:1}]};render();scrollTo(0,0)}
+function newTest(kind){PV.edit={id:null,kind:kind||KIND(),time_limit:kind==="prova"?30:null,title:"",description:"",published:false,qs:[{type:"choice",text:"",options:["","","",""],answer:0,points:1}]};render();scrollTo(0,0)}
 async function editTest(id){
  const t=DATA.tests.tests.find(x=>x.id===id);const {data:k}=await sb.from("test_keys").select("keys").eq("test_id",id).maybeSingle();const keys=k?.keys||[];
- PV.edit={id,title:t.title,description:t.description,published:t.published,qs:t.questions.map((q,i)=>({...q,options:q.options?[...q.options]:["","","",""],answer:q.type==="choice"?Math.max(0,(q.options||[]).indexOf(keys[i]?.answer)):(keys[i]?.answer||"")}))};render();scrollTo(0,0)
+ PV.edit={id,kind:t.kind||"exercicio",time_limit:t.time_limit,title:t.title,description:t.description,published:t.published,qs:t.questions.map((q,i)=>({...q,options:q.options?[...q.options]:["","","",""],answer:q.type==="choice"?Math.max(0,(q.options||[]).indexOf(keys[i]?.answer)):(keys[i]?.answer||"")}))};render();scrollTo(0,0)
 }
 function testEditor(){
  const e=PV.edit;
- return `<button class="ghost" style="width:auto;text-align:left;padding:0;margin:14px 0 0" onclick="PV.edit=null;render()">‹ Exercícios</button>
- <h1 class="large">${e.id?"Editar exercício":"Novo exercício ou prova"}</h1>
- <div class="calc" style="max-width:760px"><label for="te-t" style="font-size:13px;color:var(--sub);font-weight:600">Título</label><input class="field" id="te-t" value="${esc(e.title)}" maxlength="80" placeholder="Ex.: Prova 1: Greetings e To Be" oninput="PV.edit.title=this.value">
+ return `<button class="ghost" style="width:auto;text-align:left;padding:0;margin:14px 0 0" onclick="PV.edit=null;render()">‹ ${KN[e.kind].tit}</button>
+ <h1 class="large">${e.id?"Editar "+KN[e.kind].um:(e.kind==="prova"?"Nova prova":"Nova lista de exercícios")}</h1>
+ <div class="calc" style="max-width:760px"><div class="seg" style="margin:0 0 10px"><button class="${e.kind==="exercicio"?"on":""}" onclick="PV.edit.kind='exercicio';PV.edit.time_limit=null;render()">📝 Exercício</button><button class="${e.kind==="prova"?"on":""}" onclick="PV.edit.kind='prova';PV.edit.time_limit=PV.edit.time_limit||30;render()">🏆 Prova</button></div>
+ ${e.kind==="prova"?`<label for="te-tl" style="font-size:13px;color:var(--sub);font-weight:600">Tempo limite em minutos (deixe vazio para sem limite)</label><input class="field" id="te-tl" type="number" min="1" max="240" value="${e.time_limit||""}" placeholder="Ex.: 30" oninput="PV.edit.time_limit=parseInt(this.value)||null" style="max-width:200px"><small style="color:var(--sub);display:block;margin-top:-8px">Quando o tempo acaba, a prova é entregue sozinha.</small>`:`<small style="color:var(--sub)">Exercício não tem tempo: o aluno faz quando quiser.</small>`}</div>
+ <div class="calc" style="max-width:760px"><label for="te-t" style="font-size:13px;color:var(--sub);font-weight:600">Título</label><input class="field" id="te-t" value="${esc(e.title)}" maxlength="80" placeholder="${e.kind==="prova"?"Ex.: Prova 1: Greetings e To Be":"Ex.: Exercícios: Verb To Be"}" oninput="PV.edit.title=this.value">
  <label for="te-d" style="font-size:13px;color:var(--sub);font-weight:600">Instruções (opcional)</label><input class="field" id="te-d" value="${esc(e.description)}" maxlength="160" oninput="PV.edit.description=this.value"></div>
  ${e.qs.map((q,i)=>`<div class="calc" style="max-width:760px"><div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><b class="num">${i+1}.</b>
   <select class="search" style="margin:0;width:auto" onchange="PV.edit.qs[${i}].type=this.value;render()">${Object.entries(QT).map(([k,l])=>`<option value="${k}" ${q.type===k?"selected":""}>${l}</option>`).join("")}</select>
@@ -1599,7 +1605,8 @@ function testEditor(){
 }
 async function saveTest(pub){
  const e=PV.edit,er=document.getElementById("te-err");
- if(!e.title.trim()){er.textContent="Dê um título para a prova.";return}
+ if(!e.title.trim()){er.textContent="Dê um título.";return}
+ if(e.kind==="prova"&&e.time_limit!=null&&(e.time_limit<1||e.time_limit>240)){er.textContent="O tempo vai de 1 a 240 minutos.";return}
  if(!e.qs.length){er.textContent="Coloque pelo menos uma questão.";return}
  for(const [i,q] of e.qs.entries()){if(!q.text.trim()){er.textContent=`Escreva o enunciado da questão ${i+1}.`;return}
   if(q.type==="choice"&&q.options.filter(o=>o.trim()).length<2){er.textContent=`A questão ${i+1} precisa de pelo menos 2 opções.`;return}
@@ -1609,24 +1616,37 @@ async function saveTest(pub){
  const keys=e.qs.map(q=>({type:q.type,points:+q.points||1,answer:q.type==="choice"?q.options[q.answer].trim():String(q.answer||"").trim()}));
  try{
   let id=e.id;
-  if(id)await q(sb.from("tests").update({title:e.title.trim(),description:e.description.trim(),questions,published:pub}).eq("id",id).select());
-  else id=(await q(sb.from("tests").insert({title:e.title.trim(),description:e.description.trim(),questions,published:pub}).select("id").single())).id;
+  const meta={kind:e.kind,time_limit:e.kind==="prova"?(parseInt(e.time_limit)||null):null};
+  if(id)await q(sb.from("tests").update({title:e.title.trim(),description:e.description.trim(),questions,published:pub,...meta}).eq("id",id).select());
+  else id=(await q(sb.from("tests").insert({title:e.title.trim(),description:e.description.trim(),questions,published:pub,...meta}).select("id").single())).id;
   await q(sb.from("test_keys").upsert({test_id:id,keys}).select());
-  PV.edit=null;reload("tests");toast(pub?"Prova publicada para a turma ✅":"Rascunho salvo");
+  PV.edit=null;reload("tests");toast(pub?`${KN[e.kind].Um} publicad${e.kind==="prova"?"a":"o"} para a turma ✅`:"Rascunho salvo");
  }catch(err){er.textContent=errMsg(err)}
 }
 function delTest(){sheet(`<h3 style="margin:0 0 6px;text-align:center">Apagar esta prova?</h3><p style="text-align:center;color:var(--sub);margin:0 0 16px">As entregas e notas dos alunos desta prova também somem. Não dá para desfazer.</p>
  <button class="cta" style="background:var(--red);box-shadow:0 5px 0 #A1202C" onclick="delTestGo()">Apagar prova</button><button class="ghost" onclick="closeSheet()">Cancelar</button>`)}
 async function delTestGo(){const {error}=await sb.from("tests").delete().eq("id",PV.edit.id);closeSheet();if(error)return toast(errMsg(error));PV.edit=null;reload("tests");toast("Prova apagada")}
 /* aluno faz a prova */
-function takeTest(id){
- const t=DATA.tests.tests.find(x=>x.id===id);PV.take={t,ans:t.questions.map(()=>"")};
- document.getElementById("ov").innerHTML=`<div class="lesson"><div class="lhead"><button class="x" aria-label="Sair" onclick="closeSheet()">✕</button><b style="flex:1">${esc(t.title)}</b></div>
+let TK_TIMER=null;
+function takeTest(id,go){
+ const t=DATA.tests.tests.find(x=>x.id===id);
+ if(t.time_limit&&!go){sheet(`<h3 style="margin:0 0 6px;text-align:center">🏆 ${esc(t.title)}</h3><p style="text-align:center;color:var(--sub);margin:0 0 16px">Esta prova tem <b>${t.time_limit} minutos</b>. O tempo começa quando você tocar em Começar e, quando acabar, a prova é entregue sozinha.</p>
+  <button class="cta" onclick="takeTest('${id}',true)">Começar a prova</button><button class="ghost" onclick="closeSheet()">Agora não</button>`);return}
+ PV.take={t,ans:t.questions.map(()=>"")};clearInterval(TK_TIMER);
+ document.getElementById("ov").innerHTML=`<div class="lesson"><div class="lhead"><button class="x" aria-label="Sair" onclick="quitTest()">✕</button><b style="flex:1">${esc(t.title)}</b>${t.time_limit?`<span class="chip num" id="tk-clock" style="color:var(--orange);font-size:18px">⏰ ${String(t.time_limit).padStart(2,"0")}:00</span>`:""}</div>
  <div class="lbody">${t.description?`<p style="color:var(--sub)">${esc(t.description)}</p>`:""}${t.questions.map((q,i)=>`<div class="calc"><div class="kind">${i+1}. ${QT[q.type]} · ${fmtN(q.points)} pt</div><h2 class="q" style="font-size:20px;margin-bottom:12px">${esc(q.text)}</h2>
   ${q.type==="choice"?`<div class="opts">${q.options.map((o,j)=>`<button class="opt" data-q="${i}" data-j="${j}" onclick="PV.take.ans[${i}]=${esc(JSON.stringify(o))};document.querySelectorAll('[data-q=\\'${i}\\']').forEach(b=>b.classList.toggle('sel',b.dataset.j==='${j}'))">${esc(o)}</button>`).join("")}</div>`
   :q.type==="speak"?`<div style="text-align:center"><button class="mic" id="tmic${i}" style="width:72px;height:72px" onclick="speakAnswer(${i})" aria-label="Responder falando">${ico("voice")}</button><div class="heard" id="theard${i}">Toque e responda falando em inglês</div></div>`
   :`<textarea class="free" style="min-height:${q.type==="fill"?"54":"110"}px" placeholder="${q.type==="fill"?"Palavra que falta":"Sua resposta"}" oninput="PV.take.ans[${i}]=this.value"></textarea>`}</div>`).join("")}</div>
  <div class="lfoot"><div class="in"><div id="tk-err" style="color:var(--red);font-size:14px;min-height:18px"></div><button class="cta" id="tk-go" onclick="submitTest()">Entregar</button></div></div></div>`;
+ if(t.time_limit){const end=Date.now()+t.time_limit*60000;
+  TK_TIMER=setInterval(()=>{const left=Math.max(0,end-Date.now()),el=document.getElementById("tk-clock");
+   if(el){const m=Math.floor(left/60000),s=Math.floor(left/1000)%60;el.textContent="⏰ "+String(m).padStart(2,"0")+":"+String(s).padStart(2,"0");if(left<60000)el.style.color="var(--red)"}
+   if(left<=0){clearInterval(TK_TIMER);const b=document.getElementById("tk-go");if(b){b.dataset.ok=1;toast("⏰ O tempo acabou: entregando a prova");submitTest()}}},500)}
+}
+function quitTest(){
+ if(PV.take?.t?.time_limit){const d=document.createElement("div");d.id="qt";d.innerHTML=`<div class="sheet" style="z-index:9999" onclick="if(event.target===this)this.parentNode.remove()"><div class="box"><h3 style="margin:0 0 6px;text-align:center">Sair da prova?</h3><p style="text-align:center;color:var(--sub);margin:0 0 16px">Suas respostas não são salvas. Para valer a nota, toque em Entregar.</p><button class="cta" style="background:var(--red);box-shadow:0 5px 0 #A1202C" onclick="clearInterval(TK_TIMER);document.getElementById('qt').remove();closeSheet()">Sair sem entregar</button><button class="ghost" onclick="document.getElementById('qt').remove()">Continuar a prova</button></div></div>`;document.body.appendChild(d);return}
+ clearInterval(TK_TIMER);closeSheet();
 }
 function speakAnswer(i){
  const R=window.SpeechRecognition||window.webkitSpeechRecognition,h=document.getElementById("theard"+i),m=document.getElementById("tmic"+i);
@@ -1639,14 +1659,14 @@ async function submitTest(){
  const {t,ans}=PV.take,er=document.getElementById("tk-err"),bt=document.getElementById("tk-go");
  const empty=ans.filter(a=>!String(a).trim()).length;
  if(empty&&!bt.dataset.ok){er.textContent=`${empty} questão(ões) sem resposta. Toque de novo em Entregar para enviar assim mesmo.`;bt.dataset.ok=1;return}
- bt.disabled=true;bt.textContent="Enviando...";
+ bt.disabled=true;bt.textContent="Enviando...";clearInterval(TK_TIMER);
  const {data,error}=await sb.rpc("submit_test",{p_test:t.id,p_answers:ans});
  if(error){er.textContent=errMsg(error);bt.disabled=false;bt.textContent="Entregar";return}
  sfx(data.auto_max&&data.auto_score/data.auto_max>=.7?"level":"win");
  document.getElementById("ov").innerHTML=`<div class="lesson"><div class="lbody result"><div class="big">🎉</div><h2>Entregue!</h2>
  <div class="stats"><div class="stat" style="--c:var(--green)"><div>Automática</div><div>${fmtN(data.auto_score)}/${fmtN(data.auto_max)}</div></div></div>
- <p style="color:var(--sub)">${data.pending?"As respostas escritas e faladas o professor corrige. A nota final aparece em Provas.":"Nota final já calculada."}</p></div>
- <div class="lfoot"><div class="in"><button class="cta" onclick="closeSheet();reload('tests')">Voltar para Exercícios</button></div></div></div>`;
+ <p style="color:var(--sub)">${data.pending?"As respostas escritas e faladas o professor corrige. A nota final aparece nesta aba.":"Nota final já calculada."}</p></div>
+ <div class="lfoot"><div class="in"><button class="cta" onclick="closeSheet();reload('tests')">Voltar</button></div></div></div>`;
 }
 function seeMine(id){
  const t=DATA.tests.tests.find(x=>x.id===id),s=DATA.tests.subs.find(x=>x.test_id===id);
@@ -1662,7 +1682,7 @@ async function openSubs(id){PV.sub={test:id,list:null,cur:null};render();
   const nm={};profs.forEach(p=>nm[p.id]=p.name||"Aluno");PV.sub={test:id,t,keys:keys.data?.keys||[],list:subs.map(s=>({...s,name:nm[s.student_id]||"Aluno"})),cur:null};
  }catch(e){PV.sub.error=errMsg(e)}render()}
 function gradeView(){
- const S2=PV.sub;let h=`<button class="ghost" style="width:auto;text-align:left;padding:0;margin:14px 0 0" onclick="PV.sub=null;reload('tests')">‹ Exercícios</button>`;
+ const S2=PV.sub;let h=`<button class="ghost" style="width:auto;text-align:left;padding:0;margin:14px 0 0" onclick="PV.sub=null;reload('tests')">‹ ${KN[KIND()].tit}</button>`;
  if(S2.error)return h+failBox({error:S2.error});if(!S2.list)return h+loading();
  h+=`<h1 class="large">${esc(S2.t.title)}</h1><p class="lead">${S2.list.length} entrega${S2.list.length===1?"":"s"} · vale ${fmtN(maxPts(S2.t))} pontos</p>`;
  if(S2.cur){const s=S2.list.find(x=>x.id===S2.cur);
