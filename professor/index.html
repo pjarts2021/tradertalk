@@ -854,7 +854,7 @@ function viewProf(){
  let body="";
  if(P.mode==="lousa"){
   body=`<div class="lousa ${P.full?"full":""}" id="lousa"><div class="lbar" id="lbar">${lousaBar()}</div><div class="lstage" id="lstage"><canvas id="lcv"></canvas></div></div>
-  <p style="color:var(--sub);font-size:13px;margin:8px 4px 0">A lousa salva sozinha neste aparelho. Use Tela cheia para explicar durante a chamada (compartilhe a tela no Ao vivo).</p>`;
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 4px 0"><button class="cta" style="width:auto;padding:12px 18px;margin:0" onclick="lSend()">📤 Enviar lousa para a turma</button><span style="color:var(--sub);font-size:13px;flex:1;min-width:220px">Tudo que você escreve fica salvo sozinho. Quando terminar, toque em Enviar: os alunos veem na aba Aulas.</span></div>`;
  }
  if(P.mode==="notas"){
   const N=(t,c,ti)=>`<button title="${ti||""}" onmousedown="event.preventDefault()" onclick="${c}">${t}</button>`;
@@ -918,7 +918,41 @@ function lousaBar(){
  <div class="lgrp">${[2,4,9,18].map(w=>`<button class="sz ${P.w===w?"on":""}" onclick="P.w=${w};lBarRefresh()" aria-label="Tamanho"><i style="width:${Math.min(4+w,18)}px;height:${Math.min(4+w,18)}px"></i></button>`).join("")}</div>
  <div class="lgrp">${B("↶","lUndo()",0,"Desfazer")}${B("🗑️","lClear()",0,"Limpar página")}</div>
  <div class="lgrp">${B("‹","lPage(-1)",0,"Página anterior")}<span class="pg">${P.page+1}/${prof().pages.length}</span>${B("›","lPage(1)",0,"Próxima página")}${B("＋","lNew()",0,"Nova página")}</div>
- <div class="lgrp" style="margin-left:auto">${B(P.full?"↙ Sair":"⛶ Tela cheia","leaveProf();P.full=!P.full;render()",0,"Tela cheia")}</div>`;
+ <div class="lgrp" style="margin-left:auto">${TEACHER&&SESSION?`<button style="background:var(--green);color:#fff;font-weight:700" title="Enviar para a turma" aria-label="Enviar para a turma" onclick="lSend()">📤 Enviar</button>`:""}${B(P.full?"↙ Sair":"⛶ Tela cheia","leaveProf();P.full=!P.full;render()",0,"Tela cheia")}</div>`;
+}
+/* enviar a lousa para a turma: junta as páginas numa imagem e publica na aba Aulas */
+function lSend(){
+ if(!SESSION||!TEACHER){toast("Entre com a conta de professor para enviar.");return}
+ leaveProf();const pg=prof().pages,n=pg.length,d=new Date();P.sendAll=n>1;
+ const tit=`Lousa da aula ${String(d.getDate()).padStart(2,"0")}/${String(d.getMonth()+1).padStart(2,"0")}`;
+ sheet(`<h3 style="margin:0 0 4px">📤 Enviar lousa para a turma</h3><p style="color:var(--sub);margin:0 0 12px;font-size:14px">Vai como imagem para a aba <b>Aulas</b> de todos os alunos.</p>
+ ${n>1?`<div class="seg" style="margin:0 0 10px"><button id="ls-all" class="on" onclick="P.sendAll=true;this.classList.add('on');document.getElementById('ls-one').classList.remove('on')">Todas as ${n} páginas</button><button id="ls-one" onclick="P.sendAll=false;this.classList.add('on');document.getElementById('ls-all').classList.remove('on')">Só a página ${P.page+1}</button></div>`:""}
+ <div style="display:flex;gap:8px;overflow-x:auto;margin-bottom:10px">${pg.map((s,i)=>s?`<img src="${s}" alt="Página ${i+1}" style="height:80px;border-radius:8px;border:2px solid ${i===P.page?"var(--blue)":"var(--sep)"};background:#fff">`:`<div style="height:80px;width:120px;border-radius:8px;background:#fff;border:2px solid var(--sep)"></div>`).join("")}</div>
+ <label for="m-t" style="font-size:13px;color:var(--sub);font-weight:600">Título</label><input class="field" id="m-t" maxlength="80" value="${tit}">
+ <label for="m-c" style="font-size:13px;color:var(--sub);font-weight:600">Recado para os alunos (opcional)</label><input class="field" id="m-c" maxlength="160" placeholder="Ex.: Revisem o passado simples">
+ <div id="m-err" style="color:var(--red);font-size:14px;min-height:18px"></div>
+ <button class="cta" id="m-go" onclick="lSendGo()">Enviar para a turma</button><button class="ghost" onclick="closeSheet()">Cancelar</button>`);
+}
+const loadImg=s=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=s});
+async function lSendGo(){
+ const er=document.getElementById("m-err"),bt=document.getElementById("m-go"),title=document.getElementById("m-t").value.trim(),caption=document.getElementById("m-c").value.trim();
+ if(!title){er.textContent="Dê um título.";return}
+ bt.disabled=true;bt.textContent="Preparando...";
+ try{
+  const pg=prof().pages,srcs=(P.sendAll?pg:[pg[P.page]]).filter(Boolean);
+  if(!srcs.length){er.textContent="A lousa está vazia.";bt.disabled=false;bt.textContent="Enviar para a turma";return}
+  const imgs=await Promise.all(srcs.map(loadImg));
+  const W=Math.min(1600,Math.max(...imgs.map(i=>i.width))),gap=imgs.length>1?16:0;
+  const hs=imgs.map(i=>Math.round(i.height*W/i.width)),c=document.createElement("canvas");
+  c.width=W;c.height=hs.reduce((a,b)=>a+b,0)+gap*(imgs.length-1);
+  const x=c.getContext("2d");x.fillStyle="#d9dde3";x.fillRect(0,0,c.width,c.height);let y=0;
+  imgs.forEach((im,i)=>{x.fillStyle="#fff";x.fillRect(0,y,W,hs[i]);x.drawImage(im,0,y,W,hs[i]);y+=hs[i]+gap});
+  let blob=null;for(const ql of [.85,.7,.55,.4]){blob=await new Promise(r=>c.toBlob(r,"image/jpeg",ql));if(blob.size<=MAX_FILE)break}
+  if(blob.size>MAX_FILE){er.textContent="Ficou grande demais. Envie só uma página por vez.";bt.disabled=false;bt.textContent="Enviar para a turma";return}
+  bt.textContent="Enviando...";
+  await publishMaterial({kind:"file",file_type:"image/jpeg",title,caption,notes:""},blob,"jpg");
+  toast("Lousa enviada ✅ Os alunos já veem na aba Aulas");
+ }catch(e){er.textContent=errMsg(e);bt.disabled=false;bt.textContent="Enviar para a turma"}
 }
 function lBarRefresh(){const b=document.getElementById("lbar");if(b)b.innerHTML=lousaBar();if(lcv)lcv.style.cursor=P.tool==="text"?"text":"crosshair"}
 function nCmd(c,v=null){document.execCommand(c,false,v);const e=document.getElementById("ned");e.focus();prof().notes=e.innerHTML;save()}
@@ -1430,7 +1464,7 @@ function materialCard(m,admin){
   <div style="display:flex;gap:8px;align-items:center"><span class="chip" style="font-size:12px;color:var(--sub)">📚 Lição na trilha · ${u.items.length} frases</span><button class="ghost" style="width:auto;margin:0 0 0 auto" onclick="go2('path')">Ver na trilha</button>${admin?`<button class="ghost" style="width:auto;margin:0;color:var(--red)" onclick="delMaterial('${m.id}')">Apagar</button>`:""}</div></article>`;
  }
  const media=m.kind==="short"&&m.url?`<video src="${esc(m.url)}" controls playsinline preload="metadata" style="width:100%;max-height:72vh;border-radius:14px;background:#000;display:block"></video>`
-  :m.kind==="file"&&m.url?(/^image\//.test(m.file_type)?`<img src="${esc(m.url)}" alt="${esc(m.title)}" style="width:100%;border-radius:14px;display:block">`
+  :m.kind==="file"&&m.url?(/^image\//.test(m.file_type)?`<a href="${esc(m.url)}" target="_blank" rel="noopener" title="Abrir em tamanho grande"><img src="${esc(m.url)}" alt="${esc(m.title)}" style="width:100%;border-radius:14px;display:block;background:#fff"></a><small style="color:var(--sub);display:block;margin-top:6px">Toque na imagem para ver grande.</small>`
    :/^audio\//.test(m.file_type)?`<audio src="${esc(m.url)}" controls style="width:100%"></audio>`
    :`<a class="cta blue" style="display:inline-block;width:auto;padding:11px 16px;text-decoration:none" href="${esc(m.url)}" target="_blank" rel="noopener">📎 Abrir ${esc((m.file_type||"").includes("pdf")?"PDF":"arquivo")}</a>`):"";
  const tag={short:["🎥","Short"],file:["📎","Arquivo"],note:["📝","Anotação"]}[m.kind];
